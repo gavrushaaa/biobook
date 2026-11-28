@@ -1,0 +1,776 @@
+{% extends "base.html" %}
+
+{% block title %}Личный кабинет{% endblock %}
+{% block nav_subtitle %}Эксперименты{% endblock %}
+
+{% block extra_head %}
+<style>
+    .modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        max-width: 100vw;
+        background: var(--modal-overlay);
+        z-index: 100;
+        justify-content: center;
+        align-items: center;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        overflow-x: hidden;
+        overflow-y: auto;
+        padding: 1rem;
+        box-sizing: border-box;
+        -webkit-overflow-scrolling: touch;
+    }
+    .modal.active { display: flex; opacity: 1; }
+    .modal-content {
+        transform: scale(0.95);
+        transition: transform 0.3s ease;
+        width: min(500px, calc(100vw - 2rem));
+        max-width: min(500px, calc(100vw - 2rem));
+        min-width: min(320px, calc(100vw - 2rem));
+        flex: 0 0 auto;
+        box-sizing: border-box;
+        overflow-x: hidden;
+    }
+    .modal.active .modal-content { transform: scale(1); }
+    .tpl-option {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.65rem;
+        margin-bottom: 0.65rem;
+        font-size: 0.875rem;
+        cursor: pointer;
+        color: var(--text-main);
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+    .tpl-option input[type="radio"] {
+        width: 1rem !important;
+        min-width: 1rem !important;
+        max-width: 1rem !important;
+        height: 1rem;
+        margin: 0.25rem 0 0 !important;
+        padding: 0 !important;
+        flex: 0 0 1rem !important;
+        accent-color: var(--primary);
+    }
+    .tpl-option span {
+        flex: 1 1 auto;
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: break-word;
+        word-break: normal;
+        line-height: 1.45;
+        color: var(--text-main);
+    }
+    body.modal-open {
+        overflow: hidden !important;
+        touch-action: none;
+    }
+
+    @media (max-width: 768px) {
+        .modal {
+            align-items: flex-end;
+            padding: 0;
+        }
+        .modal-content {
+            max-width: 100% !important;
+            width: 100% !important;
+            margin: 0;
+            border-radius: 1.25rem 1.25rem 0 0 !important;
+            max-height: min(92vh, 720px);
+            overflow-x: hidden;
+            overflow-y: auto;
+            padding: 1.25rem !important;
+            padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)) !important;
+        }
+        #newExpModal .modal-content h2 {
+            font-size: 1.35rem;
+            padding-right: 2rem;
+        }
+    }
+
+    {% if lab_planner_enabled %}
+    .hw {
+        display: grid;
+        grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+        min-height: 420px;
+        border: 1px solid var(--glass-border);
+        border-radius: 1.25rem;
+        overflow: hidden;
+        background: var(--glass-bg);
+        margin-bottom: 2.5rem;
+    }
+    @media (max-width: 768px) {
+        .hw { grid-template-columns: 1fr; }
+        .hw-side { display: none; }
+    }
+    .hw-side {
+        display: flex;
+        flex-direction: column;
+        border-right: 1px solid var(--glass-border);
+        background: var(--glass-hover);
+        padding: 1rem 0.75rem;
+    }
+    .hw-side-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 0.35rem 0.75rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-muted);
+    }
+    .hw-new {
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+        padding: 0.25rem;
+        border-radius: 0.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .hw-new:hover { color: var(--primary); background: var(--glass-bg); }
+    .hw-items { flex: 1; }
+    .hw-item {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.55rem 0.65rem;
+        border-radius: 0.65rem;
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+        cursor: default;
+    }
+    .hw-item.active {
+        background: color-mix(in srgb, var(--primary) 12%, transparent);
+        color: var(--text-main);
+        font-weight: 600;
+    }
+    .hw-side-foot {
+        font-size: 0.7rem;
+        line-height: 1.4;
+        color: var(--text-muted);
+        padding: 0.75rem 0.35rem 0;
+        border-top: 1px solid var(--glass-border);
+        margin-top: 0.5rem;
+    }
+    .hw-main { display: flex; flex-direction: column; min-height: 0; }
+    .hw-head {
+        padding: 0.85rem 1.1rem;
+        border-bottom: 1px solid var(--glass-border);
+    }
+    .hw-chat-title { display: flex; align-items: center; gap: 0.65rem; }
+    .hw-chat-title b { display: block; font-size: 0.95rem; color: var(--text-main); }
+    .hw-online { font-size: 0.72rem; color: #22c55e; font-weight: 600; }
+    .hw-ava {
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 0.65rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: color-mix(in srgb, var(--primary) 15%, transparent);
+        color: var(--primary);
+    }
+    .planner-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1rem 1.1rem 0.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+        max-height: min(52vh, 480px);
+    }
+    .planner-body .msg { display: flex; }
+    .planner-body .msg.user { justify-content: flex-end; }
+    .planner-body .bubble {
+        max-width: 92%;
+        padding: 0.65rem 0.85rem;
+        border-radius: 1rem;
+        font-size: 0.88rem;
+        line-height: 1.45;
+        color: var(--text-main);
+    }
+    .planner-body .msg.ai .bubble {
+        background: var(--glass-hover);
+        border: 1px solid var(--glass-border);
+    }
+    .planner-body .msg.user .bubble {
+        background: color-mix(in srgb, var(--primary) 18%, transparent);
+        border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+    }
+    .planner-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        padding: 0.25rem 0 0.75rem;
+    }
+    .planner-chips .chip {
+        border: 1px solid var(--glass-border);
+        background: var(--glass-bg);
+        color: var(--text-secondary);
+        font-size: 0.75rem;
+        padding: 0.4rem 0.65rem;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: border-color 0.15s, color 0.15s;
+    }
+    .planner-chips .chip:hover { border-color: var(--primary); color: var(--primary); }
+    .planner-input-row {
+        display: flex;
+        gap: 0.5rem;
+        align-items: flex-end;
+        padding: 0.75rem 1rem 1rem;
+        border-top: 1px solid var(--glass-border);
+    }
+    .planner-input {
+        flex: 1;
+        resize: none;
+        min-height: 2.5rem;
+        max-height: 8rem;
+        padding: 0.65rem 0.85rem;
+        border-radius: 0.85rem;
+        border: 1px solid var(--input-border);
+        background: var(--input-bg);
+        color: var(--input-text);
+        font: inherit;
+        font-size: 0.9rem;
+        outline: none;
+    }
+    .planner-input:focus { border-color: color-mix(in srgb, var(--primary) 50%, transparent); }
+    .planner-send {
+        width: 2.5rem;
+        height: 2.5rem;
+        border: none;
+        border-radius: 999px;
+        background: var(--primary);
+        color: var(--primary-fg);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .planner-send:disabled { opacity: 0.5; cursor: not-allowed; }
+    .planner-steps { margin-top: 0.65rem; display: flex; flex-direction: column; gap: 0.35rem; }
+    .planner-step {
+        display: flex;
+        gap: 0.5rem;
+        align-items: flex-start;
+        font-size: 0.82rem;
+        color: var(--text-secondary);
+    }
+    .planner-step .n {
+        flex-shrink: 0;
+        width: 1.25rem;
+        height: 1.25rem;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--primary) 20%, transparent);
+        color: var(--primary);
+        font-size: 0.7rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .planner-start {
+        margin-top: 0.75rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        border: none;
+        border-radius: 999px;
+        padding: 0.55rem 1rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        background: var(--primary);
+        color: var(--primary-fg);
+    }
+    {% endif %}
+</style>
+{% endblock %}
+
+{% block content %}
+{% if lab_planner_enabled and ai_enabled %}
+<!-- Рабочее пространство чата (как Harness) -->
+<div class="hw" id="ai-chat">
+    <aside class="hw-side">
+        <div class="hw-side-head">
+            <b>Диалоги</b>
+            <button type="button" id="plannerNew" class="hw-new" title="Новый диалог" aria-label="Новый диалог"><i data-lucide="square-pen" style="width:1rem;height:1rem"></i></button>
+        </div>
+        <div class="hw-items">
+            <div class="hw-item active"><i data-lucide="flask-conical" style="width:1rem;height:1rem"></i><span>Лабораторный чат</span></div>
+        </div>
+        <div class="hw-side-foot">Новые эксперименты создаются прямо из чата</div>
+    </aside>
+    <section class="hw-main">
+        <div class="hw-head">
+            <div class="hw-chat-title">
+                <div class="hw-ava"><i data-lucide="bot" style="width:1.1rem;height:1.1rem"></i></div>
+                <div>
+                    <b>Лабораторный чат</b>
+                    <span class="hw-online">онлайн</span>
+                </div>
+            </div>
+        </div>
+        <div class="planner-body" id="plannerBody">
+            <div class="msg ai">
+                <div class="bubble">Привет! Опишите эксперимент - я предложу план шагов, и вы создадите его в журнале одной кнопкой.</div>
+            </div>
+            <div class="planner-chips" id="plannerChips">
+                <button type="button" class="chip">Кинетика роста E. coli на LB и M9</button>
+                <button type="button" class="chip">ПЦР: оптимизация температуры отжига</button>
+                <button type="button" class="chip">Определение МИК антибиотика</button>
+            </div>
+        </div>
+        <div class="planner-input-row">
+            <textarea id="plannerInput" rows="1" class="planner-input" placeholder="Опишите эксперимент или задайте вопрос…"></textarea>
+            <button type="button" id="plannerSend" class="planner-send" aria-label="Отправить"><i data-lucide="arrow-up" style="width:1.1rem;height:1.1rem"></i></button>
+        </div>
+    </section>
+</div>
+{% endif %}
+
+{% if show_onboarding %}
+<div class="liquid-glass rounded-2xl p-6 md:p-8 mb-8" style="border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--glass-border));">
+    <h2 class="text-xl md:text-2xl font-heading mb-2">Добро пожаловать в лабораторный журнал</h2>
+    <p class="text-sm mb-4 leading-relaxed" style="color: var(--text-muted); max-width: 40rem;">
+        Создайте первую лабораторную работу по шаблону: цель, материалы, ход работы, результаты и выводы.
+        Тариф <strong style="color:var(--text-main);">Free</strong> — без ИИ-ассистента. Pro подключается в разделе «Тарифы».
+    </p>
+    <ol class="text-sm mb-5 space-y-1.5" style="color: var(--text-secondary); padding-left: 1.1rem;">
+        <li>Нажмите «Новая лабораторная» и выберите шаблон</li>
+        <li>Заполняйте этапы по порядку — как в бумажном журнале</li>
+        <li>Добавляйте фото, при необходимости распознавайте текст (OCR)</li>
+    </ol>
+    <button onclick="openModal()" class="font-bold py-2.5 px-5 rounded-full text-sm" style="background: var(--primary); color: var(--primary-fg); border: none; cursor: pointer;">
+        Создать первую лабораторную
+    </button>
+</div>
+{% endif %}
+
+{% if user_plan == 'free' and not show_onboarding %}
+<div id="ai-chat" class="mb-6 text-sm rounded-xl px-4 py-3" style="background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--text-secondary); border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);">
+    Сейчас тариф <strong style="color:var(--text-main);">Free</strong> — без ИИ. ИИ-помощник и 20 ГБ доступны на Pro.
+    <a href="{{ base_path }}/pricing?user={{ user }}" class="font-medium no-underline" style="color: var(--primary);">Смотреть тарифы</a>
+</div>
+{% elif user_plan == 'free' and show_onboarding %}
+<div id="ai-chat" class="sr-only" aria-hidden="true"></div>
+{% endif %}
+
+<div class="flex flex-col md:flex-row justify-between items-start md:items-end {% if lab_planner_enabled and ai_enabled %}mt-14{% else %}mt-4{% endif %} mb-8 gap-4">
+    <div>
+        <h2 class="text-2xl md:text-3xl font-heading tracking-tight mb-1">Ваши <span class="shiny-text">лабораторные</span></h2>
+        <p class="text-sm max-w-2xl leading-relaxed" style="color: var(--text-muted);">
+            Каждая работа — набор этапов записи: от цели до выводов, с фото, версиями и экспортом.
+        </p>
+    </div>
+    <button onclick="openModal()" class="font-bold py-2.5 px-5 rounded-full transition-colors flex items-center gap-2 whitespace-nowrap text-sm" style="background: var(--primary); color: var(--primary-fg);" onmouseover="this.style.background='var(--primary-hover)'" onmouseout="this.style.background='var(--primary)'">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        Новая лабораторная
+    </button>
+</div>
+
+{% if experiments %}
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {% for exp in experiments %}
+            <a href="{{ base_path }}/experiment/{{ user }}/{{ exp.id }}?viewing_user={{ user }}" class="liquid-glass rounded-2xl p-6 flex flex-col h-full group no-underline" style="color: var(--text-main);">
+                <div class="flex justify-between items-start mb-6">
+                    <div class="w-10 h-10 rounded-lg flex items-center justify-center border" style="background: color-mix(in srgb, var(--primary) 10%, transparent); border-color: color-mix(in srgb, var(--primary) 20%, transparent);">
+                        <i data-lucide="folder-git-2" class="w-5 h-5" style="color: var(--primary);"></i>
+                    </div>
+                    <span class="text-[10px] uppercase tracking-wider px-2 py-1 rounded-full border" style="background: var(--glass-bg); color: var(--text-muted); border-color: var(--glass-border);">ID: {{ exp.id[:6] }}</span>
+                </div>
+                <h3 class="text-xl font-heading mb-2 group-hover:brightness-110 transition-colors" style="color: var(--text-main);">{{ exp.name }}</h3>
+                <p class="text-sm mb-8 flex-grow line-clamp-3 leading-relaxed" style="color: var(--text-muted);">{{ exp.description }}</p>
+                
+                <div class="mt-auto border-t pt-4 flex items-center justify-between" style="border-color: var(--glass-border);">
+                    <div class="flex items-center gap-2 text-xs" style="color: var(--text-muted);">
+                        <i data-lucide="clock" class="w-3 h-3"></i>
+                        Активно
+                    </div>
+                    <span class="text-sm font-medium flex items-center gap-1 group-hover:translate-x-1 transition-transform" style="color: var(--primary);">
+                        Открыть <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </span>
+                </div>
+            </a>
+        {% endfor %}
+    </div>
+{% endif %}
+
+<!-- Other researchers' public experiments -->
+{% if other_public %}
+<div class="mt-16">
+    <div class="flex items-center justify-between mb-6">
+        <h2 class="text-2xl font-heading font-bold flex items-center gap-2">
+            <i data-lucide="globe" class="w-5 h-5" style="color: var(--primary);"></i>
+            Публичные эксперименты других исследователей
+        </h2>
+        <a href="{{ base_path }}/friends?user={{ user }}" class="text-sm flex items-center gap-1 transition-colors no-underline" style="color: var(--primary);" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+            <i data-lucide="users" class="w-4 h-4"></i> Все друзья
+        </a>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {% for exp in other_public %}
+        {% set fr_status = friend_rels|selectattr('user_id', 'equalto', exp.user_id)|list %}
+        {% set fr_status2 = friend_rels|selectattr('friend_id', 'equalto', exp.user_id)|list %}
+        {% set has_fr = fr_status or fr_status2 %}
+        {% if has_fr %}
+            {% set fr = (fr_status + fr_status2)[0] %}
+        {% endif %}
+        <div class="liquid-glass rounded-2xl p-6 flex flex-col" style="color: var(--text-main);">
+            <div class="flex justify-between items-start mb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" style="background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary);">
+                        {{ exp.user_id[:1].upper() }}
+                    </div>
+                    <div>
+                        <span class="text-xs font-medium" style="color: var(--text-muted);">{{ exp.user_id }}</span>
+                    </div>
+                </div>
+                <span class="text-[10px] uppercase tracking-wider px-2 py-1 rounded-full border" style="background: var(--glass-bg); color: var(--text-muted); border-color: var(--glass-border);">ID: {{ exp.id[:6] }}</span>
+            </div>
+            <a href="{{ base_path }}/experiment/{{ exp.user_id }}/{{ exp.id }}?viewing_user={{ user }}" class="no-underline" style="color: var(--text-main);">
+                <h3 class="text-lg font-heading mb-1 transition-colors hover:brightness-110">{{ exp.name }}</h3>
+            </a>
+            <p class="text-xs mb-4 flex-grow line-clamp-2 leading-relaxed" style="color: var(--text-muted);">{{ exp.description }}</p>
+            <div class="flex items-center justify-between mt-auto border-t pt-3" style="border-color: var(--glass-border);">
+                <div class="flex items-center gap-2 text-xs" style="color: var(--text-muted);">
+                    <i data-lucide="folder-git-2" class="w-3 h-3"></i>
+                    {{ exp.levels|map('length')|sum }} этапов
+                </div>
+                {% if not has_fr or fr.status != 'accepted' %}
+                <button onclick="sendFriendRequest('{{ exp.user_id }}', this)" class="text-xs font-bold py-1.5 px-4 rounded-full transition-all" style="background: var(--primary); color: var(--primary-fg); border: none; cursor: pointer;" onmouseover="this.style.background='var(--primary-hover)'" onmouseout="this.style.background='var(--primary)'">
+                    + В друзья
+                </button>
+                {% else %}
+                <span class="text-xs flex items-center gap-1" style="color: #22c55e;">
+                    <i data-lucide="user-check" class="w-3 h-3"></i> Друг
+                </span>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- New Experiment Modal -->
+<div id="newExpModal" class="modal" aria-labelledby="newExpModalHeading">
+    <div class="liquid-glass-strong modal-content rounded-[1.5rem] p-8 relative" style="transform: scale(0.95);">
+        <button type="button" onclick="closeMod()" class="absolute top-4 right-4 p-2" style="color: var(--text-muted);" aria-label="Закрыть">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+        
+        <div class="mb-6">
+            <h2 id="newExpModalHeading" class="text-2xl font-heading font-bold mb-2">Новая лабораторная</h2>
+            <p class="text-sm" style="color: var(--text-muted);">Выберите шаблон и начните запись по этапам</p>
+        </div>
+        
+        <form action="{{ base_path }}/create_experiment" method="POST" style="min-width:0;max-width:100%;">
+            <input type="hidden" name="user" value="{{ user }}">
+            <div class="mb-4">
+                <label class="block text-sm font-medium mb-1" style="color: var(--text-secondary);">Название</label>
+                <input type="text" name="name" class="form-input" required placeholder="Например: Определение концентрации белка" autocomplete="off">
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium mb-1" style="color: var(--text-secondary);">Краткое описание</label>
+                <textarea name="description" rows="3" class="form-input resize-none" required placeholder="Тема, группа, что измеряете..."></textarea>
+            </div>
+            <div class="mb-6">
+                <label class="block text-sm font-medium mb-2" style="color: var(--text-secondary);">Шаблон</label>
+                <label class="tpl-option">
+                    <input type="radio" name="template" value="lab" checked>
+                    <span><strong>Лабораторная работа</strong> — цель, материалы, ход, результаты, выводы</span>
+                </label>
+                <label class="tpl-option" style="margin-bottom:0;">
+                    <input type="radio" name="template" value="blank">
+                    <span><strong>Пустая запись</strong> — один этап без структуры</span>
+                </label>
+            </div>
+            <button type="submit" class="w-full font-bold py-3 rounded-full transition-colors" style="background: var(--primary); color: var(--primary-fg); max-width:100%; box-sizing:border-box;" onmouseover="this.style.background='var(--primary-hover)'" onmouseout="this.style.background='var(--primary)'">
+                Создать
+            </button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const modal = document.getElementById('newExpModal');
+    const modalContent = modal ? modal.querySelector('.modal-content') : null;
+
+    function openModal() {
+        if (typeof openModalFn === 'function') {
+            openModalFn(modal);
+            return;
+        }
+        if (!modal) return;
+        document.body.classList.add('modal-open');
+        modal.classList.add('active');
+        modal.style.display = 'flex';
+        setTimeout(() => {
+            modal.style.opacity = '1';
+            if (modalContent) modalContent.style.transform = 'scale(1)';
+        }, 10);
+    }
+
+    function closeMod() {
+        if (typeof closeModalFn === 'function') {
+            closeModalFn(modal);
+            return;
+        }
+        if (!modal) return;
+        modal.style.opacity = '0';
+        modal.classList.remove('active');
+        if (modalContent) modalContent.style.transform = 'scale(0.95)';
+        setTimeout(() => {
+            modal.style.display = 'none';
+            document.body.classList.remove('modal-open');
+        }, 300);
+    }
+
+    if (modal) {
+        modal.addEventListener('click', function(e) {
+            if (e.target === this) closeMod();
+        });
+    }
+
+    const BASE_PATH = '{{ base_path }}';
+    const CURRENT_USER = '{{ user }}';
+    (function fireSignupGoal() {
+        try {
+            const p = new URLSearchParams(window.location.search);
+            if (p.get('bn_signup') !== '1') return;
+            const method = p.get('bn_method') || 'email';
+            const plan = p.get('bn_plan') || 'free';
+            if (window.bnGoal) window.bnGoal('bn_signup', { method: method, plan: plan });
+            p.delete('bn_signup'); p.delete('bn_method'); p.delete('bn_plan');
+            const q = p.toString();
+            history.replaceState({}, '', window.location.pathname + (q ? '?' + q : ''));
+        } catch (e) {}
+    })();
+
+    {% if lab_planner_enabled and ai_enabled %}
+    // ── ИИ-планировщик ──
+    (function () {
+        const body = document.getElementById('plannerBody');
+        const input = document.getElementById('plannerInput');
+        const sendBtn = document.getElementById('plannerSend');
+        const chipsWrap = document.getElementById('plannerChips');
+        const chips = Array.prototype.slice.call(document.querySelectorAll('#plannerChips .chip'));
+        if (!body || !input || !sendBtn) return;
+        let currentPlan = null;
+        let started = false;
+
+        function maybeHideChips() {
+            if (!started && chipsWrap) {
+                started = true;
+                chipsWrap.style.display = 'none';
+            }
+        }
+
+        function esc(s) {
+            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        function format(text) {
+            return esc(text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+        }
+        function reIcons() { if (typeof lucide !== 'undefined') lucide.createIcons(); }
+
+        function addMsg(role, html, rawText) {
+            const wrap = document.createElement('div');
+            wrap.className = 'msg ' + role;
+            const bubble = document.createElement('div');
+            bubble.className = 'bubble';
+            if (html) bubble.innerHTML = html; else bubble.textContent = rawText || '';
+            wrap.appendChild(bubble);
+            body.appendChild(wrap);
+            body.scrollTop = body.scrollHeight;
+            return bubble;
+        }
+        function addTyping() {
+            const wrap = document.createElement('div');
+            wrap.className = 'msg ai';
+            wrap.innerHTML = '<div class="bubble">печатает…</div>';
+            body.appendChild(wrap);
+            body.scrollTop = body.scrollHeight;
+            return wrap;
+        }
+
+        function planHtml(plan) {
+            let list = '<div class="planner-steps">';
+            plan.steps.forEach(function (s, i) {
+                list += '<div class="planner-step"><span class="n">' + (i + 1) + '</span><span>' + esc(s) + '</span></div>';
+            });
+            list += '</div>';
+            list += '<button type="button" class="planner-start" data-create="1"><i data-lucide="flask-conical" style="width:1rem;height:1rem"></i> Создать эксперимент · ' + plan.steps.length + ' шаг(а/ов)</button>';
+            return list;
+        }
+
+        function setBusy(b) {
+            sendBtn.disabled = b;
+            input.disabled = b;
+            chips.forEach(function (c) { c.disabled = b; });
+        }
+
+        function send(text) {
+            const t = (text || '').trim();
+            if (!t) return;
+            input.value = '';
+            maybeHideChips();
+            addMsg('user', null, t);
+            setBusy(true);
+            const typing = addTyping();
+            const ctrl = new AbortController();
+            const reqTimer = setTimeout(function () { ctrl.abort(); }, 45000);
+            fetch(BASE_PATH + '/api/planner/chat', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user: CURRENT_USER, message: t }),
+                signal: ctrl.signal,
+            })
+            .then(function (r) {
+                return r.json().then(function (data) {
+                    if (!r.ok) {
+                        const err = (data && (data.error || data.detail)) || ('HTTP ' + r.status);
+                        throw new Error(err);
+                    }
+                    return data;
+                });
+            })
+            .then(function (data) {
+                if (!data.ok) {
+                    addMsg('ai', format(data.error || 'Ошибка'));
+                    return;
+                }
+                if (data.type === 'plan') {
+                    currentPlan = { title: data.title, steps: data.steps || [] };
+                    addMsg('ai', format(data.text || '') + (currentPlan.steps.length ? planHtml(currentPlan) : ''));
+                } else {
+                    addMsg('ai', format(data.text || ''));
+                }
+                reIcons();
+            })
+            .catch(function (err) {
+                const msg = (err && err.name === 'AbortError')
+                    ? 'Ответ занял слишком много времени. Попробуйте ещё раз или уточните запрос.'
+                    : ((err && err.message) ? err.message : 'Сеть недоступна - попробуйте ещё раз.');
+                addMsg('ai', format(msg));
+            })
+            .finally(function () {
+                clearTimeout(reqTimer);
+                typing.remove();
+                setBusy(false);
+            });
+        }
+
+        sendBtn.addEventListener('click', function () { send(input.value); });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input.value); }
+        });
+        chips.forEach(function (c) {
+            c.addEventListener('click', function () { send(c.innerText); });
+        });
+
+        // Новый диалог: очистить локально и на сервере
+        const newBtn = document.getElementById('plannerNew');
+        function newChat() {
+            currentPlan = null;
+            started = false;
+            if (body) body.innerHTML = '';
+            if (body && chipsWrap) {
+                const greet = document.createElement('div');
+                greet.className = 'msg ai';
+                greet.innerHTML = '<div class="bubble">Привет! Опишите эксперимент - я предложу план шагов, и вы создадите его в журнале одной кнопкой.</div>';
+                body.appendChild(greet);
+                chipsWrap.style.display = 'flex';
+                body.appendChild(chipsWrap);
+                body.scrollTop = body.scrollHeight;
+            }
+            fetch(BASE_PATH + '/api/planner/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user: CURRENT_USER, message: '', reset: true }),
+            }).catch(function () {});
+        }
+        if (newBtn) newBtn.addEventListener('click', newChat);
+
+        body.addEventListener('click', function (e) {
+            const btn = e.target.closest ? e.target.closest('.planner-start') : null;
+            if (!btn || !currentPlan) return;
+            btn.disabled = true;
+            btn.textContent = 'Создаю…';
+            fetch(BASE_PATH + '/api/planner/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user: CURRENT_USER, title: currentPlan.title, steps: currentPlan.steps }),
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (data.ok) {
+                    window.location.href = BASE_PATH + '/experiment/' + CURRENT_USER + '/' + data.exp_id;
+                } else {
+                    btn.disabled = false;
+                    btn.textContent = 'Ошибка - попробуйте ещё раз';
+                }
+            })
+            .catch(function () {
+                btn.disabled = false;
+                btn.textContent = 'Ошибка сети - попробуйте ещё раз';
+            });
+        });
+    })();
+    {% endif %}
+
+    async function sendFriendRequest(friendId, btn) {
+        if (!btn) return;
+        btn.disabled = true;
+        try {
+            const resp = await fetch(`${BASE_PATH}/api/friends/request`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: CURRENT_USER, friend_id: friendId }),
+            });
+            const data = await resp.json();
+            if (data.ok) {
+                btn.textContent = '✓ Отправлено';
+                btn.style.background = 'rgba(245,158,11,0.15)';
+                btn.style.color = '#f59e0b';
+                btn.style.border = '1px solid rgba(245,158,11,0.3)';
+            } else {
+                btn.textContent = data.error || 'Ошибка';
+                btn.disabled = false;
+            }
+        } catch (e) {
+            btn.textContent = 'Ошибка';
+            btn.disabled = false;
+        }
+    }
+
+    if (location.hash === '#ai-chat') {
+        const target = document.getElementById('ai-chat');
+        if (target) {
+            requestAnimationFrame(function () {
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                const input = document.getElementById('plannerInput');
+                if (input) setTimeout(function () { input.focus(); }, 350);
+            });
+        }
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Lab-Journal{% endblock %} | Lab-Journal</title>
+    <!-- Google Fonts (non-blocking) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS (built locally, not CDN) -->
+    <link rel="stylesheet" href="{{ base_path }}/static/tailwind.css">
+    <link rel="icon" type="image/svg+xml" href="{{ base_path }}/static/favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ base_path }}/static/favicon-32.png">
+    <link rel="icon" href="{{ base_path }}/static/favicon.ico" sizes="any">
+
+    <!-- Lucide Icons -->
+    <script src="{{ base_path }}/static/lucide.min.js" defer></script>
+
+    <!-- Main Stylesheet -->
+    <link rel="stylesheet" href="{{ base_path }}/static/styles.css?v=20261126-mobile">
+
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <nav class="navbar" id="appNavbar">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button type="button" id="navMobileBtn" class="nav-mobile-btn" aria-label="Открыть меню" aria-expanded="false" aria-controls="navMobileDrawer">
+                <svg class="nav-mobile-icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                <svg class="nav-mobile-icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+            <a href="{{ base_path }}/" class="flex items-center gap-2 sm:gap-3 no-underline min-w-0" title="Приветственная страница">
+                <div class="w-8 h-8 rounded-full border-2 flex items-center justify-center liquid-glass shrink-0" style="transform: none; border-color: rgba(255,255,255,0.5);">
+                    <div class="w-4 h-4 rounded-full" style="background: var(--primary);"></div>
+                </div>
+                <span class="font-bold text-xl tracking-tight font-heading truncate" style="color: var(--text-main);">Lab-Journal</span>
+            </a>
+        </div>
+
+        <div class="hidden md:flex flex-wrap items-center gap-6 text-sm" id="navDesktopLinks">
+            <a href="{{ base_path }}/ai-chat?user={{ user }}" class="transition-colors {% if active_page == 'ai_chat' %}font-medium{% endif %}" style="color: {% if active_page == 'ai_chat' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %};" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='{% if active_page == 'ai_chat' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %}'" id="navAiChatLink">Чат с ИИ</a>
+            <a href="{{ base_path }}/dashboard?user={{ user }}" class="transition-colors {% if active_page == 'dashboard' %}font-medium{% endif %}" style="color: {% if active_page == 'dashboard' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %};" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='{% if active_page == 'dashboard' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %}'">Эксперименты</a>
+            <a href="{{ base_path }}/projects?user={{ user }}" class="transition-colors {% if active_page == 'projects' %}font-medium{% endif %}" style="color: {% if active_page == 'projects' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %};" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='{% if active_page == 'projects' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %}'">Проекты</a>
+            <a href="{{ base_path }}/reagents?user={{ user }}" class="transition-colors {% if active_page in ['reagents', 'consumables', 'materials'] %}font-medium{% endif %}" style="color: {% if active_page in ['reagents', 'consumables', 'materials'] %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %};" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='{% if active_page in ['reagents', 'consumables', 'materials'] %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %}'">Реагенты</a>
+            {% if graph_enabled %}
+            <a href="{{ base_path }}/experiment_graph?user={{ user }}" class="transition-colors {% if active_page == 'graph' %}font-medium{% endif %}" style="color: {% if active_page == 'graph' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %};" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='{% if active_page == 'graph' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %}'">Граф связей</a>
+            {% endif %}
+            <a href="{{ base_path }}/friends?user={{ user }}" id="navChatLink" class="nav-chat-link transition-colors {% if active_page in ['friends', 'chat'] %}font-medium{% endif %}" style="color: {% if active_page in ['friends', 'chat'] %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %};" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='{% if active_page in ['friends', 'chat'] %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %}'">
+                <i data-lucide="users" class="w-3.5 h-3.5 inline mr-1"></i>Друзья
+                <span id="navChatBadge" class="nav-chat-badge" hidden aria-label="Непрочитанные сообщения">0</span>
+            </a>
+            <a href="{{ base_path }}/equipment?user={{ user }}" class="transition-colors {% if active_page == 'equipment' %}font-medium{% endif %}" style="color: {% if active_page == 'equipment' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %};" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='{% if active_page == 'equipment' %}var(--text-accent){% else %}var(--text-nav-inactive){% endif %}'">
+                <i data-lucide="flask-conical" class="w-3.5 h-3.5 inline mr-1"></i>Оборудование
+            </a>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button id="themeToggle" class="theme-toggle-btn" title="Переключить тему" aria-label="Переключить тему">
+                <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
+            </button>
+
+            {% if user %}
+            <div class="user-menu" id="userMenu">
+                <button type="button" class="user-menu-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false">
+                    <span class="user-menu-avatar {% if user_avatar_url %}has-photo{% endif %}">
+                        {% if user_avatar_url %}
+                        <img src="{{ user_avatar_url }}" alt="">
+                        {% else %}
+                        {{ user[:1]|upper }}
+                        {% endif %}
+                    </span>
+                    <span class="user-menu-meta">
+                        <span class="user-menu-name">{{ user }}</span>
+                        <span class="user-menu-plan">{{ plan_label|default('Бесплатный') }}</span>
+                    </span>
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5 user-menu-chevron"></i>
+                </button>
+                <div class="user-menu-dropdown" id="userMenuDropdown" role="menu">
+                    <div class="user-menu-section">
+                        <div class="user-menu-label">Уровень</div>
+                        <div class="user-menu-level">
+                            <i data-lucide="badge-check" class="w-4 h-4"></i>
+                            <span>{{ plan_label|default('Бесплатный') }}</span>
+                        </div>
+                    </div>
+                    <a href="{{ base_path }}/profile/{{ user }}?user={{ user }}" class="user-menu-item" role="menuitem">
+                        <i data-lucide="user" class="w-4 h-4"></i>
+                        <span>Мой профиль</span>
+                    </a>
+                    <a href="{{ base_path }}/account" class="user-menu-item" role="menuitem">
+                        <i data-lucide="user-cog" class="w-4 h-4"></i>
+                        <span>Аккаунт</span>
+                    </a>
+                    <a href="{{ base_path }}/pricing?user={{ user }}" class="user-menu-item" role="menuitem">
+                        <i data-lucide="credit-card" class="w-4 h-4"></i>
+                        <span>Тарифы</span>
+                    </a>
+                    <a href="{{ base_path }}/logout" class="user-menu-item user-menu-item-muted" role="menuitem">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                        <span>Выйти</span>
+                    </a>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </nav>
+    <div class="nav-mobile-drawer" id="navMobileDrawer" hidden>
+        <a href="{{ base_path }}/ai-chat?user={{ user }}" class="{% if active_page == 'ai_chat' %}is-active{% endif %}">Чат с ИИ</a>
+        <a href="{{ base_path }}/dashboard?user={{ user }}" class="{% if active_page == 'dashboard' %}is-active{% endif %}">Эксперименты</a>
+        <a href="{{ base_path }}/projects?user={{ user }}" class="{% if active_page == 'projects' %}is-active{% endif %}">Проекты</a>
+        <a href="{{ base_path }}/reagents?user={{ user }}" class="{% if active_page in ['reagents', 'consumables', 'materials'] %}is-active{% endif %}">Реагенты</a>
+        {% if graph_enabled %}
+        <a href="{{ base_path }}/experiment_graph?user={{ user }}" class="{% if active_page == 'graph' %}is-active{% endif %}">Граф связей</a>
+        {% endif %}
+        <a href="{{ base_path }}/friends?user={{ user }}" class="nav-chat-link {% if active_page in ['friends', 'chat'] %}is-active{% endif %}">
+            Друзья
+            <span class="nav-chat-badge nav-chat-badge-inline" hidden aria-label="Непрочитанные сообщения">0</span>
+        </a>
+        <a href="{{ base_path }}/equipment?user={{ user }}" class="{% if active_page == 'equipment' %}is-active{% endif %}">Оборудование</a>
+    </div>
+
+    <style>
+        .nav-mobile-btn {
+            width: 2.5rem;
+            height: 2.5rem;
+            border-radius: 999px;
+            border: 1px solid var(--nav-border);
+            background: var(--glass-bg, transparent);
+            color: var(--text-main);
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            padding: 0;
+            flex-shrink: 0;
+            z-index: 10060;
+            position: relative;
+        }
+        .nav-mobile-icon-close { display: none; }
+        body.app-nav-open .nav-mobile-icon-open { display: none; }
+        body.app-nav-open .nav-mobile-icon-close { display: block; }
+        .nav-mobile-drawer {
+            position: fixed;
+            inset: 0;
+            z-index: 10040;
+            display: none;
+            flex-direction: column;
+            box-sizing: border-box;
+            width: 100%;
+            height: 100%;
+            min-height: 100dvh;
+            margin: 0;
+            padding: calc(var(--app-navbar-height, 64px) + 12px) 1.25rem 1.5rem;
+            background: var(--bg-page, #0b1018);
+            color: var(--text-main);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        body.app-nav-open .nav-mobile-drawer,
+        .nav-mobile-drawer:not([hidden]) {
+            display: flex;
+        }
+        .nav-mobile-drawer[hidden] {
+            display: none !important;
+        }
+        @media (min-width: 768px) {
+            .nav-mobile-btn { display: none !important; }
+            .nav-mobile-drawer { display: none !important; }
+        }
+        @media (max-width: 767px) {
+            .navbar { z-index: 10050; }
+        }
+
+        /* Modals must sit ABOVE sticky navbar (10050) and burger (10060) */
+        body .modal {
+            z-index: 10200 !important;
+            max-width: 100vw;
+            overflow-x: hidden;
+            box-sizing: border-box;
+            -webkit-overflow-scrolling: touch;
+        }
+        body .modal .modal-content {
+            position: relative;
+            box-sizing: border-box;
+            /* Prevent flex shrink → 1-char column (Safari/Chrome + overflow-wrap:anywhere) */
+            flex: 0 0 auto;
+            width: min(560px, calc(100vw - 2rem));
+            max-width: min(560px, calc(100vw - 2rem));
+            min-width: min(280px, calc(100vw - 2rem));
+            overflow-x: hidden;
+        }
+        body .modal .modal-close,
+        body .modal .modal-content > button.absolute {
+            position: absolute;
+            top: 0.75rem;
+            right: 0.75rem;
+            z-index: 5;
+            width: 44px;
+            height: 44px;
+            min-width: 44px;
+            min-height: 44px;
+            padding: 0 !important;
+            border: 0;
+            border-radius: 999px;
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            background: color-mix(in srgb, var(--glass-bg, #fff) 88%, transparent);
+            color: var(--text-muted) !important;
+            box-shadow: 0 0 0 1px var(--glass-border, rgba(0,0,0,.08));
+            -webkit-tap-highlight-color: transparent;
+            cursor: pointer;
+        }
+        body .modal .modal-close:active,
+        body .modal .modal-content > button.absolute:active {
+            background: color-mix(in srgb, var(--primary) 14%, transparent);
+            color: var(--primary) !important;
+        }
+        body.modal-open {
+            overflow: hidden !important;
+        }
+        body.modal-open .navbar {
+            /* keep visible under dim layer, but never steal taps from the modal X */
+            pointer-events: none;
+        }
+        @media (max-width: 768px) {
+            body .modal {
+                align-items: flex-end !important;
+                justify-content: center !important;
+                padding: 0 !important;
+            }
+            body .modal .modal-content {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                border-radius: 1.25rem 1.25rem 0 0 !important;
+                max-height: min(92dvh, 760px);
+                overflow-x: hidden;
+                overflow-y: auto;
+                padding: 1.25rem !important;
+                padding-top: 3.35rem !important; /* room for close button */
+                padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)) !important;
+            }
+            body .modal .modal-close,
+            body .modal .modal-content > button.absolute {
+                top: 0.7rem;
+                right: 0.7rem;
+            }
+        }
+        .nav-mobile-drawer a {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 1rem 0.25rem;
+            border-bottom: 1px solid var(--nav-border);
+            border-radius: 0;
+            text-decoration: none;
+            color: var(--text-main);
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 500;
+        }
+        .nav-mobile-drawer a:last-child { border-bottom: 0; }
+        .nav-mobile-drawer a:hover,
+        .nav-mobile-drawer a.is-active {
+            background: transparent;
+            color: var(--text-accent, var(--primary));
+        }
+        .nav-chat-badge-inline {
+            position: static !important;
+            top: auto !important;
+            right: auto !important;
+        }
+        body.app-nav-locked { overflow: hidden; }
+        .nav-chat-link { position: relative; display: inline-flex; align-items: center; gap: 2px; }
+        .nav-chat-badge {
+            position: absolute;
+            top: -7px;
+            right: -10px;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, #ff4d6d, #ef4444);
+            color: #fff;
+            font-size: 10px;
+            font-weight: 700;
+            line-height: 18px;
+            text-align: center;
+            box-shadow: 0 0 0 2px var(--glass-strong-bg, #0a0e14), 0 4px 14px rgba(239, 68, 68, 0.45);
+            animation: chat-badge-pop 0.35s ease;
+        }
+        .nav-chat-badge.pulse { animation: chat-badge-pulse 0.6s ease 2; }
+        @keyframes chat-badge-pop {
+            from { transform: scale(0.6); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        @keyframes chat-badge-pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.12); }
+        }
+        .chat-toast-stack {
+            position: fixed;
+            top: 72px;
+            right: 16px;
+            z-index: 250;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: min(360px, calc(100vw - 24px));
+            pointer-events: none;
+        }
+        .chat-toast {
+            pointer-events: auto;
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+            background: color-mix(in srgb, var(--glass-strong-bg) 92%, transparent);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+            cursor: pointer;
+            animation: chat-toast-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+        .chat-toast:hover { transform: translateY(-2px); }
+        .chat-toast.hide { opacity: 0; transform: translateX(12px); }
+        .chat-toast-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: color-mix(in srgb, var(--primary) 18%, transparent);
+            color: var(--primary);
+        }
+        .chat-toast-body { min-width: 0; flex: 1; }
+        .chat-toast-title { font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 2px; }
+        .chat-toast-preview { font-size: 12px; color: var(--text-muted); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        @keyframes chat-toast-in {
+            from { opacity: 0; transform: translateX(16px) scale(0.96); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        .user-menu { position: relative; z-index: 320; }
+        .user-menu-btn {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 10px 6px 6px;
+            border-radius: 999px;
+            border: 1px solid var(--glass-border);
+            background: var(--glass-bg);
+            color: var(--text-main);
+            cursor: pointer;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .user-menu-btn:hover,
+        .user-menu.open .user-menu-btn {
+            border-color: var(--glass-border-hover);
+            background: var(--glass-hover);
+        }
+        .user-menu-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            background: color-mix(in srgb, var(--primary) 18%, transparent);
+            color: var(--primary);
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+        .user-menu-avatar.has-photo {
+            background: transparent;
+            padding: 0;
+        }
+        .user-menu-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            border-radius: 50%;
+        }
+        .user-menu-meta {
+            display: none;
+            flex-direction: column;
+            align-items: flex-start;
+            line-height: 1.15;
+            text-align: left;
+        }
+        @media (min-width: 640px) {
+            .user-menu-meta { display: flex; }
+        }
+        .user-menu-name {
+            font-size: 13px;
+            font-weight: 600;
+            max-width: 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .user-menu-plan {
+            font-size: 10px;
+            color: var(--primary);
+            font-weight: 600;
+        }
+        .user-menu-chevron {
+            color: var(--text-muted);
+            transition: transform 0.15s ease;
+        }
+        .user-menu.open .user-menu-chevron { transform: rotate(180deg); }
+        .user-menu-dropdown {
+            position: absolute;
+            top: calc(100% + 8px);
+            right: 0;
+            min-width: 220px;
+            padding: 10px;
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+            background: var(--glass-strong-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            box-shadow: var(--shadow-glass);
+            display: none;
+            z-index: 330;
+        }
+        .user-menu.open .user-menu-dropdown { display: block; }
+        .user-menu-section {
+            padding: 8px 10px 12px;
+            border-bottom: 1px solid var(--glass-border);
+            margin-bottom: 6px;
+        }
+        .user-menu-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+        .user-menu-level {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--primary);
+        }
+        .user-menu-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            text-decoration: none;
+            color: var(--text-main);
+            font-size: 13px;
+            transition: background 0.15s ease;
+        }
+        .user-menu-item:hover { background: var(--glass-hover); }
+        .user-menu-item-muted { color: var(--text-muted); }
+        .user-menu-item i { flex-shrink: 0; }
+    </style>
+
+    <!-- Main Content -->
+    <main class="flex-grow w-full max-w-7xl mx-auto px-6 py-12">
+        {% block content %}{% endblock %}
+    </main>
+
+    <script>
+        // ── Theme Toggle ──
+        (function() {
+            const html = document.documentElement;
+            const toggle = document.getElementById('themeToggle');
+            const icon = document.getElementById('themeIcon');
+
+            function setTheme(theme) {
+                html.setAttribute('data-theme', theme);
+                localStorage.setItem('biobook-theme', theme);
+                if (icon) {
+                    icon.setAttribute('data-lucide', theme === 'dark' ? 'moon' : 'sun');
+                }
+                // Re-create icons after theme change
+                if (typeof lucide !== 'undefined') {
+                    setTimeout(() => lucide.createIcons(), 0);
+                }
+            }
+
+            // Load saved theme (default: light)
+            const savedTheme = localStorage.getItem('biobook-theme') || 'light';
+            setTheme(savedTheme);
+
+            // Toggle on click
+            if (toggle) {
+                toggle.addEventListener('click', function() {
+                    const current = html.getAttribute('data-theme');
+                    setTheme(current === 'dark' ? 'light' : 'dark');
+                });
+            }
+        })();
+
+        // ── Mobile nav drawer ──
+        (function() {
+            const nav = document.getElementById('appNavbar');
+            const btn = document.getElementById('navMobileBtn');
+            const drawer = document.getElementById('navMobileDrawer');
+            if (!nav || !btn || !drawer) return;
+            const measureNavbar = () => {
+                document.documentElement.style.setProperty('--app-navbar-height', Math.ceil(nav.getBoundingClientRect().height) + 'px');
+            };
+            measureNavbar();
+            new ResizeObserver(measureNavbar).observe(nav);
+            if (drawer.parentElement !== document.body) {
+                document.body.appendChild(drawer);
+            }
+            function setOpen(open) {
+                nav.classList.toggle('nav-open', open);
+                document.body.classList.toggle('app-nav-open', open);
+                document.body.classList.toggle('app-nav-locked', open);
+                drawer.hidden = !open;
+                btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                btn.setAttribute('aria-label', open ? 'Закрыть меню' : 'Открыть меню');
+            }
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                setOpen(drawer.hidden);
+            });
+            drawer.querySelectorAll('a').forEach(function(a) {
+                a.addEventListener('click', function() { setOpen(false); });
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') setOpen(false);
+            });
+        })();
+
+        // ── User menu dropdown ──
+        (function() {
+            const menu = document.getElementById('userMenu');
+            const btn = document.getElementById('userMenuBtn');
+            if (!menu || !btn) return;
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const open = menu.classList.toggle('open');
+                btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 0);
+            });
+            document.addEventListener('click', function() {
+                menu.classList.remove('open');
+                btn.setAttribute('aria-expanded', 'false');
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    menu.classList.remove('open');
+                    btn.setAttribute('aria-expanded', 'false');
+                }
+            });
+        })();
+
+        // ── Initialize Lucide Icons (deferred) ──
+        document.addEventListener('DOMContentLoaded', function() {
+            function tryInitLucide() {
+                if (typeof lucide !== 'undefined') {
+                    lucide.createIcons();
+                } else {
+                    setTimeout(tryInitLucide, 100);
+                }
+            }
+            tryInitLucide();
+        });
+
+        // ── Modal Helpers (shared) ──
+        function syncModalOpenClass() {
+            const anyOpen = Array.prototype.some.call(
+                document.querySelectorAll('.modal'),
+                function (m) {
+                    if (m.classList.contains('active')) return true;
+                    if (m.style.opacity === '0') return false;
+                    const d = (m.style.display || '').toLowerCase();
+                    return d === 'flex' || d === 'block';
+                }
+            );
+            document.body.classList.toggle('modal-open', anyOpen);
+        }
+        const modalTrigger = new WeakMap();
+        function modalTargets(modalEl) {
+            return [...modalEl.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')]
+                .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+        }
+        function openModalFn(modalEl) {
+            if (!modalEl) return;
+            modalTrigger.set(modalEl, document.activeElement);
+            modalEl.setAttribute('role', 'dialog');
+            modalEl.setAttribute('aria-modal', 'true');
+            modalEl.tabIndex = -1;
+            modalEl.style.display = 'flex';
+            modalEl.classList.add('active');
+            document.body.classList.add('modal-open');
+            setTimeout(function () {
+                modalEl.style.opacity = '1';
+                const mc = modalEl.querySelector('.modal-content');
+                if (mc) mc.style.transform = 'scale(1)';
+                const targets = modalTargets(modalEl);
+                (targets.find(el => el.matches('input:not([type=hidden]), textarea, select')) || targets[0] || modalEl).focus();
+            }, 10);
+        }
+        function closeModalFn(modalEl) {
+            if (!modalEl) return;
+            modalEl.style.opacity = '0';
+            modalEl.classList.remove('active');
+            modalEl.removeAttribute('aria-modal');
+            modalTrigger.get(modalEl)?.focus();
+            modalTrigger.delete(modalEl);
+            const mc = modalEl.querySelector('.modal-content');
+            if (mc) mc.style.transform = 'scale(0.95)';
+            setTimeout(function () {
+                if (!modalEl.classList.contains('active')) modalEl.style.display = 'none';
+                syncModalOpenClass();
+            }, 300);
+        }
+        document.addEventListener('keydown', function (e) {
+            if (!['Escape', 'Tab'].includes(e.key)) return;
+            const open = Array.prototype.filter.call(
+                document.querySelectorAll('.modal'),
+                function (m) {
+                    if (m.classList.contains('active')) return true;
+                    if (m.style.opacity === '0') return false;
+                    const d = (m.style.display || '').toLowerCase();
+                    return d === 'flex' || d === 'block';
+                }
+            );
+            if (!open.length) return;
+            const top = open[open.length - 1];
+            if (e.key === 'Tab') {
+                const targets = modalTargets(top);
+                const edge = e.shiftKey ? targets[0] : targets[targets.length - 1];
+                if (!top.contains(document.activeElement) || !edge || document.activeElement === edge) {
+                    e.preventDefault();
+                    (targets[e.shiftKey ? targets.length - 1 : 0] || top).focus();
+                }
+                return;
+            }
+            const closer = top.querySelector('[onclick*="close"], .modal-close, [aria-label="Закрыть"]');
+            if (closer) closer.click();
+            else closeModalFn(top);
+        });
+
+        // ── Chat unread badge + toast (all pages) ──
+        {% if user %}
+        (function() {
+            const BASE_PATH = '{{ base_path }}';
+            const CHAT_WM_KEY = 'biobook-chat-watermark';
+            const ON_CHAT_PAGE = {{ 'true' if active_page == 'chat' else 'false' }};
+            let lastUnreadCount = 0;
+            let pollBusy = false;
+
+            function getWatermark() {
+                return localStorage.getItem(CHAT_WM_KEY) || '0';
+            }
+
+            function setBadge(count) {
+                const badges = document.querySelectorAll('.nav-chat-badge');
+                if (!badges.length) return;
+                badges.forEach(function(badge) {
+                    if (!count || count <= 0) {
+                        badge.hidden = true;
+                        badge.textContent = '0';
+                        return;
+                    }
+                    badge.hidden = false;
+                    badge.textContent = count > 99 ? '99+' : String(count);
+                    if (count > lastUnreadCount) {
+                        badge.classList.remove('pulse');
+                        void badge.offsetWidth;
+                        badge.classList.add('pulse');
+                    }
+                });
+            }
+
+            function showChatToast(latest) {
+                if (!latest || !latest.friend) return;
+                const stack = document.getElementById('chatToastStack');
+                if (!stack) return;
+                const toast = document.createElement('button');
+                toast.type = 'button';
+                toast.className = 'chat-toast';
+                toast.innerHTML = `
+                    <div class="chat-toast-icon"><i data-lucide="message-circle" class="w-4 h-4"></i></div>
+                    <div class="chat-toast-body">
+                        <div class="chat-toast-title">Новое сообщение · ${escapeHtml(latest.friend)}</div>
+                        <div class="chat-toast-preview">${escapeHtml(latest.preview || 'Откройте чат')}</div>
+                    </div>`;
+                toast.addEventListener('click', function() {
+                    window.location.href = `${BASE_PATH}/chat/${encodeURIComponent(latest.friend)}?user={{ user|e }}`;
+                });
+                stack.appendChild(toast);
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+                setTimeout(function() {
+                    toast.classList.add('hide');
+                    setTimeout(function() { toast.remove(); }, 220);
+                }, 6000);
+            }
+
+            function escapeHtml(t) {
+                const d = document.createElement('div');
+                d.textContent = t || '';
+                return d.innerHTML;
+            }
+
+            async function pollChatUnread(showToast) {
+                if (pollBusy) return;
+                pollBusy = true;
+                try {
+                    const after = encodeURIComponent(getWatermark());
+                    const r = await fetch(`${BASE_PATH}/api/friends/chats/unread-summary?after=${after}`, { credentials: 'same-origin' });
+                    if (!r.ok) return;
+                    const data = await r.json();
+                    const count = Number(data.count) || 0;
+                    setBadge(count);
+                    if (showToast && count > lastUnreadCount && data.latest) {
+                        showChatToast(data.latest);
+                    }
+                    lastUnreadCount = count;
+                } catch (e) { /* ignore */ }
+                finally { pollBusy = false; }
+            }
+
+            document.addEventListener('DOMContentLoaded', function() {
+                pollChatUnread(false);
+                setInterval(function() { pollChatUnread(true); }, 8000);
+            });
+            window.addEventListener('biobook-chat-watermark', function() {
+                pollChatUnread(false);
+            });
+            document.addEventListener('visibilitychange', function() {
+                if (!document.hidden) pollChatUnread(true);
+            });
+        })();
+        {% endif %}
+    </script>
+
+    {% if user %}
+    <div id="chatToastStack" class="chat-toast-stack" aria-live="polite"></div>
+    {% endif %}
+
+    {% block extra_scripts %}{% endblock %}
+
+    <!-- ── Cookie Consent Banner ── -->
+    <div id="cookieBanner" class="app-cookie-banner" hidden>
+        <div class="mx-auto max-w-7xl">
+            <div class="app-cookie-card">
+                <div class="flex-grow min-w-0">
+                    <div class="font-heading font-semibold text-sm mb-1">Мы используем cookies</div>
+                    <p class="app-cookie-copy">
+                        Нужны для входа и корректной работы сервиса. Согласие сохраняется на год.
+                    </p>
+                </div>
+                <button type="button" id="acceptAppCookies" class="app-cookie-accept">
+                    Принять
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            const KEY = 'biobook-cookie-consent';
+            const DATE_KEY = 'biobook-cookie-date';
+            const DAYS = 365;
+
+            function readCookie(name) {
+                const m = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + '=([^;]*)'));
+                return m ? decodeURIComponent(m[1]) : '';
+            }
+            function writeCookie(name, value, days) {
+                const maxAge = Math.floor(days * 86400);
+                document.cookie = name + '=' + encodeURIComponent(value) + '; path=/; max-age=' + maxAge + '; SameSite=Lax';
+            }
+            function hasValidConsent() {
+                let consent = '';
+                let ts = 0;
+                try {
+                    consent = localStorage.getItem(KEY) || '';
+                    ts = parseInt(localStorage.getItem(DATE_KEY) || '0', 10) || 0;
+                } catch (e) {}
+                if (consent !== 'accepted') {
+                    consent = readCookie(KEY);
+                    ts = parseInt(readCookie(DATE_KEY) || '0', 10) || 0;
+                }
+                if (consent !== 'accepted' || !ts) return false;
+                const daysSince = (Date.now() - ts) / 86400000;
+                return daysSince >= 0 && daysSince < DAYS;
+            }
+
+            const banner = document.getElementById('cookieBanner');
+            if (!banner) return;
+            if (hasValidConsent()) return;
+            banner.hidden = false;
+
+            document.getElementById('acceptAppCookies').addEventListener('click', () => {
+                const now = String(Date.now());
+                try {
+                    localStorage.setItem(KEY, 'accepted');
+                    localStorage.setItem(DATE_KEY, now);
+                } catch (e) {}
+                writeCookie(KEY, 'accepted', DAYS);
+                writeCookie(DATE_KEY, now, DAYS);
+                banner.hidden = true;
+            });
+        })();
+    </script>
+    {% include "yandex_metrika.html" %}
+</body>
+</html>

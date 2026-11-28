@@ -1,0 +1,1305 @@
+{% extends "base.html" %}
+
+{% block title %}{{ exp.name }}{% endblock %}
+{% block nav_subtitle %}Эксперимент{% endblock %}
+
+{% block extra_head %}
+<style>
+    body { background-image: var(--bg-radial) !important; }
+
+    .modal {
+        display: none;
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: var(--modal-overlay);
+        z-index: 100;
+        justify-content: center;
+        align-items: center;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+    .modal.active { display: flex; opacity: 1; }
+    .modal-content {
+        transform: scale(0.95);
+        transition: transform 0.3s ease;
+        width: 100%; max-width: 500px;
+    }
+    .modal.active .modal-content { transform: scale(1); }
+
+    .view-toggle {
+        display: inline-flex;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 9999px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+    }
+    .view-toggle button {
+        padding: 6px 16px;
+        border-radius: 9999px;
+        font-size: 12px;
+        transition: all 0.2s;
+        border: none;
+        cursor: pointer;
+        color: var(--text-muted);
+        background: transparent;
+    }
+    .view-toggle button.active {
+        background: var(--primary);
+        color: var(--primary-fg);
+        font-weight: 600;
+    }
+
+    /* ── Animated tree (PC layout + mobile zoom/pan) ── */
+    .tree-stage {
+        position: relative;
+    }
+    .tree-zoom-bar {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+    .tree-zoom-hint {
+        font-size: 11px;
+        color: var(--text-muted);
+        line-height: 1.3;
+    }
+    .tree-zoom-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        flex-shrink: 0;
+    }
+    .tree-zoom-controls button {
+        width: 36px;
+        height: 36px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--text-main);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 1;
+    }
+    .tree-zoom-controls button:active {
+        background: color-mix(in srgb, var(--primary) 14%, transparent);
+        color: var(--primary);
+    }
+    .tree-zoom-pct {
+        min-width: 3.2rem;
+        text-align: center;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-muted);
+    }
+    .tree-viewport {
+        position: relative;
+        border-radius: 1.25rem;
+        border: 1px solid var(--glass-border);
+        background: var(--glass-bg);
+        overflow: hidden;
+    }
+    .tree-world {
+        transform-origin: 0 0;
+        will-change: transform;
+    }
+    .tree-wrapper {
+        position: relative;
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 1.5rem 1.5rem 3rem;
+        overflow: visible !important;
+        width: max-content;
+        min-width: min(100%, 720px);
+        box-sizing: border-box;
+    }
+
+    .arrow-svg {
+        position: absolute;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        pointer-events: none;
+        z-index: 1;
+        overflow: visible;
+    }
+
+    .arrow-svg path.tree-arrow {
+        fill: none;
+        stroke: var(--primary);
+        stroke-opacity: 0.85;
+        stroke-width: 2.5;
+        stroke-linecap: round;
+    }
+
+    .arrow-svg path.tree-arrow-glow {
+        fill: none;
+        stroke: var(--primary);
+        stroke-opacity: 0.22;
+        stroke-width: 10;
+        stroke-linecap: round;
+        filter: blur(3px);
+    }
+
+    .arrow-svg circle.tree-particle {
+        fill: var(--primary);
+        filter: drop-shadow(0 0 5px color-mix(in srgb, var(--primary) 80%, transparent));
+    }
+
+    .level-row {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        justify-content: center;
+        align-items: stretch;
+        gap: 1.5rem;
+        flex-wrap: nowrap;
+        margin-bottom: 72px;
+        width: max-content;
+        max-width: none;
+        margin-left: auto;
+        margin-right: auto;
+    }
+    .level-row:last-of-type { margin-bottom: 0; }
+
+    .node-card {
+        flex: 0 0 280px;
+        width: 280px;
+        min-width: 280px;
+        max-width: 280px;
+        display: flex;
+        flex-direction: column;
+        text-decoration: none;
+        color: inherit;
+        transition: transform 0.25s ease, border-color 0.25s ease;
+    }
+    .node-card:hover {
+        transform: translateY(-4px);
+        border-color: color-mix(in srgb, var(--primary) 40%, transparent) !important;
+    }
+
+    .add-parallel-btn {
+        flex: 0 0 48px;
+        min-width: 48px;
+        max-width: 48px;
+        width: 48px;
+        min-height: 120px;
+        align-self: center;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        border: 2px dashed color-mix(in srgb, var(--primary) 25%, transparent);
+        border-radius: 1rem;
+        background: transparent;
+        transition: all 0.25s ease;
+        color: color-mix(in srgb, var(--primary) 60%, var(--text-muted));
+        padding: 0;
+        font: inherit;
+        z-index: 3;
+        position: relative;
+    }
+    .add-parallel-btn:hover {
+        border-color: var(--primary);
+        background: color-mix(in srgb, var(--primary) 10%, transparent);
+        color: var(--primary);
+    }
+    .add-parallel-label { display: none; }
+
+    /* List view */
+    .tree-level {
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        padding-left: 40px;
+        margin-bottom: 4px;
+    }
+    .tree-level::before {
+        content: '';
+        position: absolute;
+        left: 12px;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: linear-gradient(to bottom, var(--primary), transparent);
+        opacity: 0.3;
+    }
+    .tree-node {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 12px;
+        margin: 4px 0;
+        transition: all 0.2s ease;
+        cursor: pointer;
+        text-decoration: none;
+        border: 1px solid var(--glass-border);
+        background: var(--glass-bg);
+        color: var(--text-main);
+        max-width: 100%;
+    }
+    .tree-node:hover {
+        border-color: var(--glass-border-hover);
+        background: var(--glass-hover);
+        transform: translateX(4px);
+    }
+    .tree-node .node-arrow {
+        color: var(--text-muted);
+        transition: transform 0.2s ease;
+    }
+    .tree-node:hover .node-arrow { transform: translateX(4px); }
+
+    @media (max-width: 768px) {
+        .tree-zoom-bar { display: flex; }
+        .tree-viewport {
+            height: min(72vh, 640px);
+            touch-action: none;
+            cursor: grab;
+            overscroll-behavior: contain;
+            background:
+                radial-gradient(120% 80% at 10% 0%, color-mix(in srgb, var(--primary) 8%, transparent), transparent 55%),
+                var(--glass-bg);
+        }
+        .tree-viewport.is-panning { cursor: grabbing; }
+        .tree-world {
+            display: inline-block;
+            min-width: 100%;
+        }
+        .tree-wrapper {
+            max-width: none;
+            min-width: 720px;
+            padding: 1.25rem 1.25rem 2.5rem;
+            margin: 0;
+            border: 0 !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+        }
+        .level-row {
+            gap: 1.1rem;
+            margin-bottom: 64px;
+        }
+        .node-card {
+            flex: 0 0 260px;
+            width: 260px;
+            min-width: 260px;
+            max-width: 260px;
+            padding: 1.1rem !important;
+        }
+        .node-card:hover { transform: none; }
+        .add-parallel-btn {
+            min-height: 100px;
+        }
+        .tree-level { padding-left: 20px; }
+        .tree-level::before { left: 6px; }
+    }
+
+    @media (min-width: 769px) {
+        .tree-viewport {
+            overflow: visible;
+            border: 0;
+            background: transparent;
+            border-radius: 0;
+        }
+        .tree-world { transform: none !important; }
+        .tree-wrapper {
+            width: 100%;
+            max-width: 1100px;
+            min-width: 0;
+            padding: 1.75rem 2rem 3rem;
+            border-radius: 1.25rem;
+            border: 1px solid var(--glass-border);
+            background: var(--glass-bg);
+        }
+        .level-row { flex-wrap: wrap; }
+        .node-card {
+            flex: 1 1 260px;
+            width: auto;
+            min-width: 260px;
+            max-width: 320px;
+        }
+    }
+
+    /* Sub-navigation tabs */
+    .exp-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 20px;
+        font-size: 13px;
+        font-weight: 500;
+        border-radius: 12px 12px 0 0;
+        border: none;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        color: var(--text-muted);
+        background: transparent;
+        position: relative;
+        bottom: -1px;
+        text-decoration: none;
+    }
+    .exp-tab:hover {
+        color: var(--text-main);
+        background: rgba(255,255,255,0.03);
+    }
+    .exp-tab.active {
+        color: var(--primary);
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        border-bottom-color: transparent;
+    }
+    .exp-tab-content { display: none; }
+    .exp-tab-content.active { display: block; }
+
+    /* File items */
+    .file-item {
+        transition: all 0.15s ease;
+    }
+    .file-item:hover {
+        border-color: var(--glass-border-hover) !important;
+        background: var(--glass-hover);
+    }
+    .file-item .file-actions { opacity: 0; transition: opacity 0.15s; }
+    .file-item:hover .file-actions { opacity: 1; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+    <div>
+        <a href="{% if is_public_view %}{{ base_path }}/{% else %}{{ base_path }}/dashboard?user={{ viewing_user or user }}{% endif %}" class="text-sm flex items-center gap-1 mb-3 no-underline" style="color: var(--text-muted);" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='var(--text-muted)'">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i> Назад к исследованиям
+        </a>
+        <h1 class="text-3xl md:text-4xl font-heading tracking-tight">{{ exp.name }}</h1>
+        <p class="text-sm mt-1" style="color: var(--text-muted);">ID: {{ exp.id }} · Исследователь: {{ user }}</p>
+        {% if not is_owner and viewing_user and viewing_user != user %}
+        <div class="mt-2">
+            <button onclick="toggleFriend('{{ user }}')" id="friendBtn" class="text-xs font-bold py-1.5 px-4 rounded-full transition-all flex items-center gap-1.5" style="background: {% if fr_status == 'accepted' %}rgba(34,197,94,0.15); color: #22c55e; border: 1px solid rgba(34,197,94,0.3);{% elif fr_status == 'pending' %}rgba(245,158,11,0.15); color: #f59e0b; border: 1px solid rgba(245,158,11,0.3);{% else %}var(--primary); color: var(--primary-fg); border: none;{% endif %}">
+                {% if fr_status == 'accepted' %}
+                <i data-lucide="user-check" class="w-3 h-3"></i> В друзьях
+                {% elif fr_status == 'pending' %}
+                <i data-lucide="clock" class="w-3 h-3"></i> Запрос отправлен
+                {% else %}
+                <i data-lucide="user-plus" class="w-3 h-3"></i> + В друзья
+                {% endif %}
+            </button>
+        </div>
+        {% endif %}
+    </div>
+    <div class="flex items-center gap-3 flex-wrap">
+        {% if is_owner %}
+        <form action="{{ base_path }}/experiment/{{ user }}/{{ exp.id }}/toggle_public" method="POST" style="display:inline;">
+            <button type="submit" class="text-sm px-3 py-1.5 rounded-full border transition-colors cursor-pointer" style="border-color: var(--glass-border); color: var(--text-muted); background: var(--glass-bg);">
+                {% if exp.is_public == 'true' %}
+                <i data-lucide="globe" class="w-3 h-3 inline mr-1"></i>Публичный
+                {% else %}
+                <i data-lucide="lock" class="w-3 h-3 inline mr-1"></i>Сделать публичным
+                {% endif %}
+            </button>
+        </form>
+        <button onclick="openAddNodeModal(-1)" class="font-bold py-2.5 px-5 rounded-full transition-colors text-sm" style="background: var(--primary); color: var(--primary-fg);">
+            <i data-lucide="plus" class="w-4 h-4 inline mr-1"></i>Добавить этап
+        </button>
+        {% elif exp.is_public == 'true' %}
+        <span class="text-sm px-3 py-1.5 rounded-full border" style="border-color: var(--status-active-border); color: var(--status-active-text); background: var(--status-active-bg);">
+            <i data-lucide="globe" class="w-3 h-3 inline mr-1"></i>Публичный доступ
+        </span>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Sub-navigation tabs -->
+<div class="flex items-center gap-1 mb-6 flex-wrap" style="border-bottom: 1px solid var(--glass-border); padding-bottom: 0;">
+    <button class="exp-tab active" data-tab="nodes" onclick="switchExpTab('nodes')">
+        <i data-lucide="list-ordered" class="w-4 h-4"></i> Этапы
+    </button>
+    {% if not is_public_view %}
+    <button class="exp-tab" data-tab="wiki" onclick="switchExpTab('wiki')">
+        <i data-lucide="book-open" class="w-4 h-4"></i> Wiki
+    </button>
+    {% endif %}
+    {% if not is_public_view %}
+    <button class="exp-tab" data-tab="files" onclick="switchExpTab('files')">
+        <i data-lucide="folder-open" class="w-4 h-4"></i> Файлы
+    </button>
+    {% endif %}
+</div>
+
+<!-- Tab: Nodes -->
+<div id="expTabNodes" class="exp-tab-content active">
+<div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+    <div class="view-toggle">
+        <button class="active" data-view="tree" onclick="switchView('tree')">
+            <i data-lucide="git-branch" class="w-4 h-4 inline mr-1"></i>Дерево
+        </button>
+        <button data-view="list" onclick="switchView('list')">
+            <i data-lucide="list" class="w-4 h-4 inline mr-1"></i>Список
+        </button>
+    </div>
+    <div class="flex items-center gap-2 text-xs" style="color: var(--text-muted);">
+        <span class="w-2 h-2 rounded-full" style="background: var(--primary);"></span>
+        <span>{{ exp.levels|length }} разделов</span>
+        <span class="mx-1">·</span>
+        <span>{{ exp.levels|map('length')|sum }} этапов</span>
+    </div>
+</div>
+
+<!-- Animated tree -->
+<div id="view-tree" class="tree-stage">
+    <div class="tree-zoom-bar">
+        <div class="tree-zoom-hint">Как на ПК · щипок или ± · перетаскивайте пальцем</div>
+        <div class="tree-zoom-controls" role="group" aria-label="Масштаб дерева">
+            <button type="button" id="treeZoomOut" aria-label="Отдалить">−</button>
+            <span class="tree-zoom-pct" id="treeZoomPct">100%</span>
+            <button type="button" id="treeZoomIn" aria-label="Приблизить">+</button>
+            <button type="button" id="treeZoomFit" aria-label="Вписать" title="Вписать">⊡</button>
+        </div>
+    </div>
+    <div class="tree-viewport" id="treeViewport">
+        <div class="tree-world" id="treeWorld">
+            <div class="tree-wrapper liquid-glass" id="treeWrapper" style="border-color: var(--glass-border); overflow: visible;">
+                <svg class="arrow-svg" id="arrowSvg" aria-hidden="true">
+                    <defs>
+                        <marker id="arrowMarker" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+                            <polygon points="0 0, 10 4, 0 8" fill="var(--primary)" fill-opacity="0.85"/>
+                        </marker>
+                    </defs>
+                </svg>
+
+                {% for level in exp.levels %}
+                {% set level_idx = loop.index0 %}
+                <div class="level-row" data-level="{{ level_idx }}">
+                    {% for node in level %}
+                    <a href="{{ base_path }}{% if is_public_view %}/share/{{ exp.id }}{% else %}/experiment/{{ user }}/{{ exp.id }}{% endif %}/node/{{ node.id }}" class="liquid-glass rounded-2xl p-5 md:p-6 node-card group" style="border-color: var(--glass-border);">
+                        <div class="flex justify-between items-start mb-3">
+                            <span class="text-[10px] uppercase tracking-wider px-2 py-1 rounded-md" style="background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);">Этап</span>
+                            <div class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"></div>
+                        </div>
+                        <h3 class="text-lg md:text-xl font-heading mb-2 group-hover:text-[#64CEFB] transition-colors">{{ node.title }}</h3>
+                        <p class="text-sm mb-5 flex-grow leading-relaxed" style="color: var(--text-muted);">{{ node.content or '-' }}</p>
+                        <div class="mt-auto border-t pt-3 flex items-center justify-between" style="border-color: var(--glass-border);">
+                            <span class="text-xs uppercase tracking-widest font-bold" style="color: var(--text-muted); opacity: 0.6;">Этап {{ level_idx + 1 }}</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4 transition-all group-hover:translate-x-1" style="color: var(--text-muted);"></i>
+                        </div>
+                    </a>
+                    {% endfor %}
+                    {% if is_owner %}
+                    <button type="button" class="add-parallel-btn" onclick="event.stopPropagation(); openAddNodeModal({{ level_idx }})" title="Добавить параллельный этап на этом уровне" aria-label="Добавить параллельный этап на этом уровне">
+                        <i data-lucide="plus" class="w-5 h-5"></i>
+                    </button>
+                    {% endif %}
+                </div>
+                {% endfor %}
+
+                {% if is_owner %}
+                <div class="flex justify-center relative z-10 mt-10">
+                    <button type="button" onclick="openAddNodeModal(-1)" class="liquid-glass px-6 py-3 rounded-full text-sm font-medium transition-all flex items-center gap-2 hover:-translate-y-0.5" style="color: var(--primary); border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);">
+                        <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                        Добавить следующий этап
+                    </button>
+                </div>
+                {% endif %}
+
+                {% if exp.levels|length == 0 %}
+                <div class="text-center py-16 relative z-10" style="color: var(--text-muted);">
+                    <i data-lucide="git-branch" class="w-10 h-10 mx-auto mb-3 opacity-40"></i>
+                    <p class="mb-4">Дерево эксперимента пусто</p>
+                    {% if is_owner %}
+                    <button type="button" onclick="openAddNodeModal(-1)" class="font-bold py-2.5 px-6 rounded-full text-sm" style="background: var(--primary); color: var(--primary-fg);">Добавить первый этап</button>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- List view -->
+<div id="view-list" style="display:none;">
+    <div class="space-y-1">
+        {% for level in exp.levels %}
+        <div class="tree-level">
+            {% for node in level %}
+            <a href="{{ base_path }}{% if is_public_view %}/share/{{ exp.id }}{% else %}/experiment/{{ user }}/{{ exp.id }}{% endif %}/node/{{ node.id }}" class="tree-node group">
+                <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border" style="background: color-mix(in srgb, var(--primary) 15%, transparent); border-color: color-mix(in srgb, var(--primary) 30%, transparent); color: var(--primary);">
+                    {{ loop.index }}
+                </span>
+                <div class="flex-grow min-w-0">
+                    <div class="font-medium truncate">{{ node.title }}</div>
+                    {% if node.content %}
+                    <div class="text-xs truncate" style="color: var(--text-muted);">{{ node.content }}</div>
+                    {% endif %}
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 node-arrow flex-shrink-0"></i>
+            </a>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+</div>
+
+<!-- Tab: Files -->
+<div id="expTabFiles" class="exp-tab-content">
+    <div class="liquid-glass rounded-2xl p-6 md:p-8">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+            <div>
+                <h3 class="text-xl font-heading font-semibold">Файлы</h3>
+                <p class="text-sm" style="color: var(--text-muted);">Загружайте и обменивайтесь файлами внутри этой лаборатории</p>
+            </div>
+            <label class="font-bold py-2.5 px-5 rounded-full transition-colors text-sm cursor-pointer" style="background: var(--primary); color: var(--primary-fg);">
+                <i data-lucide="upload" class="w-4 h-4 inline mr-1"></i>Загрузить
+                <input type="file" id="fileUploadInput" style="display:none;" onchange="uploadFile(this)">
+            </label>
+        </div>
+        <div id="fileListContainer">
+            <div class="text-center py-12" style="color: var(--text-muted);" id="fileLoadingState">
+                <i data-lucide="loader" class="w-8 h-8 mx-auto mb-3 animate-spin"></i>
+                <p>Загрузка файлов...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tab: Wiki -->
+<div id="expTabWiki" class="exp-tab-content">
+    <div class="liquid-glass rounded-2xl p-6 md:p-8">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+            <div>
+                <h3 class="text-xl font-heading font-semibold">Внутренняя Wiki</h3>
+                <p class="text-sm" style="color: var(--text-muted);">Протоколы, инструкции и заметки лаборатории</p>
+            </div>
+            <button onclick="openWikiNewPage()" class="font-bold py-2.5 px-5 rounded-full transition-colors text-sm" style="background: var(--primary); color: var(--primary-fg);">
+                <i data-lucide="plus" class="w-4 h-4 inline mr-1"></i>Новая страница
+            </button>
+        </div>
+        <div id="wikiContainer">
+            <div class="text-center py-12" style="color: var(--text-muted);" id="wikiLoadingState">
+                <i data-lucide="loader" class="w-8 h-8 mx-auto mb-3 animate-spin"></i>
+                <p>Загрузка Wiki...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Wiki page viewer modal -->
+<div id="wikiViewModal" class="modal">
+    <div class="liquid-glass-strong rounded-[1.5rem] p-8 relative" style="width: 90%; max-width: 800px; max-height: 85vh; overflow-y: auto; transform: scale(0.95); transition: transform 0.3s ease;">
+        <button onclick="closeWikiModal()" class="absolute top-4 right-4 p-2" style="color: var(--text-muted);" type="button">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+        <div id="wikiViewContent"></div>
+    </div>
+</div>
+
+<!-- Wiki edit/create modal -->
+<div id="wikiEditModal" class="modal">
+    <div class="liquid-glass-strong rounded-[1.5rem] p-8 relative" style="width: 90%; max-width: 700px; max-height: 85vh; overflow-y: auto; transform: scale(0.95); transition: transform 0.3s ease;">
+        <button onclick="closeWikiEditModal()" class="absolute top-4 right-4 p-2" style="color: var(--text-muted);" type="button">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+        <h2 class="text-2xl font-heading font-bold mb-6" id="wikiEditTitle">Новая страница Wiki</h2>
+        <input type="hidden" id="wikiEditPageId" value="">
+        <div class="mb-4">
+            <label class="block text-sm font-medium mb-1" style="color: var(--text-secondary);">Название</label>
+            <input type="text" id="wikiPageTitle" class="form-input" placeholder="Название страницы">
+        </div>
+        <div class="mb-6">
+            <label class="block text-sm font-medium mb-1" style="color: var(--text-secondary);">Содержание (Markdown)</label>
+            <textarea id="wikiPageContent" rows="12" class="form-input resize-none font-mono text-sm w-full" placeholder="# Заголовок&#10;&#10;Ваш текст..."></textarea>
+        </div>
+        <div class="flex gap-3">
+            <button onclick="saveWikiPage()" class="font-bold py-2.5 px-6 rounded-full transition-colors text-sm" style="background: var(--primary); color: var(--primary-fg);">
+                <i data-lucide="check" class="w-4 h-4 inline mr-1"></i>Сохранить
+            </button>
+            <button onclick="closeWikiEditModal()" class="py-2.5 px-6 rounded-full transition-colors text-sm" style="border: 1px solid var(--glass-border); color: var(--text-muted); background: transparent; cursor: pointer;">
+                Отмена
+            </button>
+        </div>
+    </div>
+</div>
+
+{% if is_owner %}
+<div id="addNodeModal" class="modal">
+    <div class="liquid-glass-strong modal-content rounded-[1.5rem] p-8 relative">
+        <button onclick="closeMod()" class="absolute top-4 right-4 p-2" style="color: var(--text-muted);" type="button">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+        <div class="mb-6">
+            <h2 id="modalTitle" class="text-2xl font-heading font-bold mb-2">Добавить этап</h2>
+            <p class="text-sm" style="color: var(--text-muted);">Определите следующий шаг в исследовании</p>
+        </div>
+        <form action="{{ base_path }}/experiment/{{ user }}/{{ exp.id }}/add_node" method="POST">
+            <input type="hidden" id="levelIdxInput" name="level_idx" value="-1">
+            <div class="mb-4">
+                <label class="block text-sm font-medium mb-1" style="color: var(--text-secondary);">Название</label>
+                <input type="text" name="title" class="form-input" required placeholder="Например: Подготовка образцов">
+            </div>
+            <div class="mb-6">
+                <label class="block text-sm font-medium mb-1" style="color: var(--text-secondary);">Описание</label>
+                <textarea name="content" rows="3" class="form-input resize-none" placeholder="Кратко опишите этот этап"></textarea>
+            </div>
+            <button type="submit" class="w-full font-bold py-3 rounded-full transition-colors" style="background: var(--primary); color: var(--primary-fg);">
+                Сохранить этап
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const modal = document.getElementById('addNodeModal');
+    const BASE_PATH = '{{ base_path }}';
+    const VIEWING_USER = '{{ viewing_user or user }}';
+
+    function openAddNodeModal(levelIdx) {
+        if (!modal) return;
+        document.getElementById('levelIdxInput').value = levelIdx;
+        const title = document.getElementById('modalTitle');
+        const sub = modal.querySelector('.mb-6 p');
+        if (levelIdx === -1) {
+            title.innerText = 'Добавить новый этап';
+            if (sub) sub.textContent = 'Новый уровень ниже текущего дерева';
+        } else {
+            title.innerText = 'Параллельный этап';
+            if (sub) sub.textContent = 'На одной линии с этапом ' + (Number(levelIdx) + 1);
+        }
+        modal.classList.add('active');
+    }
+
+    function closeMod() {
+        if (!modal) return;
+        modal.classList.remove('active');
+    }
+
+    if (modal) {
+        modal.addEventListener('click', function(e) {
+            if (e.target === this) closeMod();
+        });
+    }
+
+    function switchView(view) {
+        document.querySelectorAll('.view-toggle button').forEach(b => b.classList.remove('active'));
+        document.querySelector(`.view-toggle button[data-view="${view}"]`).classList.add('active');
+        document.getElementById('view-tree').style.display = view === 'tree' ? 'block' : 'none';
+        document.getElementById('view-list').style.display = view === 'list' ? 'block' : 'none';
+        if (view === 'tree') {
+            setTimeout(() => { treeCam.fit(); drawArrows(); }, 80);
+            setTimeout(drawArrows, 400);
+        }
+    }
+
+    const treeViewport = document.getElementById('treeViewport');
+    const treeWorld = document.getElementById('treeWorld');
+    const treeWrapper = document.getElementById('treeWrapper');
+    const treeZoomPct = document.getElementById('treeZoomPct');
+
+    const treeCam = {
+        scale: 1,
+        x: 0,
+        y: 0,
+        min: 0.35,
+        max: 2.2,
+        mobile() { return window.matchMedia('(max-width: 768px)').matches; },
+        apply() {
+            if (!treeWorld) return;
+            if (!this.mobile()) {
+                treeWorld.style.transform = '';
+                if (treeZoomPct) treeZoomPct.textContent = '100%';
+                return;
+            }
+            treeWorld.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
+            if (treeZoomPct) treeZoomPct.textContent = Math.round(this.scale * 100) + '%';
+        },
+        setScale(next, cx, cy) {
+            if (!this.mobile() || !treeViewport) return;
+            const prev = this.scale;
+            const s = Math.max(this.min, Math.min(this.max, next));
+            if (Math.abs(s - prev) < 0.0001) return;
+            const rect = treeViewport.getBoundingClientRect();
+            const px = (cx == null ? rect.width / 2 : cx - rect.left);
+            const py = (cy == null ? rect.height / 2 : cy - rect.top);
+            // Keep point under fingers stable
+            this.x = px - (px - this.x) * (s / prev);
+            this.y = py - (py - this.y) * (s / prev);
+            this.scale = s;
+            this.apply();
+            drawArrows();
+        },
+        zoomBy(factor) {
+            this.setScale(this.scale * factor);
+        },
+        fit() {
+            if (!this.mobile() || !treeViewport || !treeWrapper) {
+                this.scale = 1; this.x = 0; this.y = 0; this.apply();
+                return;
+            }
+            const vw = treeViewport.clientWidth;
+            const vh = treeViewport.clientHeight;
+            const tw = Math.max(treeWrapper.scrollWidth, treeWrapper.offsetWidth, 1);
+            const th = Math.max(treeWrapper.scrollHeight, treeWrapper.offsetHeight, 1);
+            const pad = 20;
+            const s = Math.max(this.min, Math.min(1, Math.min((vw - pad) / tw, (vh - pad) / th)));
+            this.scale = s;
+            this.x = (vw - tw * s) / 2;
+            this.y = Math.max(12, (vh - th * s) / 2);
+            this.apply();
+        }
+    };
+
+    function drawArrows() {
+        const svg = document.getElementById('arrowSvg');
+        const wrapper = document.getElementById('treeWrapper');
+        if (!svg || !wrapper) return;
+
+        const levels = wrapper.querySelectorAll('.level-row');
+        svg.querySelectorAll('.tree-arrow, .tree-arrow-glow, .tree-particle').forEach(el => el.remove());
+
+        // Layout sizes (ignore CSS zoom transform)
+        const w = Math.max(wrapper.scrollWidth, wrapper.offsetWidth, 1);
+        const h = Math.max(wrapper.scrollHeight, wrapper.offsetHeight, 1);
+        if (w < 10 || h < 10) return;
+
+        svg.setAttribute('width', w);
+        svg.setAttribute('height', h);
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        svg.style.width = w + 'px';
+        svg.style.height = h + 'px';
+
+        const ns = 'http://www.w3.org/2000/svg';
+        const primary = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#64CEFB';
+        const markerPoly = svg.querySelector('#arrowMarker polygon');
+        if (markerPoly) markerPoly.setAttribute('fill', primary);
+
+        if (levels.length < 2) return;
+
+        const scale = treeCam.mobile() ? (treeCam.scale || 1) : 1;
+        const wRect = wrapper.getBoundingClientRect();
+
+        function localBox(el) {
+            const r = el.getBoundingClientRect();
+            return {
+                left: (r.left - wRect.left) / scale,
+                top: (r.top - wRect.top) / scale,
+                width: r.width / scale,
+                height: r.height / scale,
+                bottom: (r.bottom - wRect.top) / scale,
+            };
+        }
+
+        for (let i = 0; i < levels.length - 1; i++) {
+            const fromCards = levels[i].querySelectorAll('.node-card');
+            const toCards = levels[i + 1].querySelectorAll('.node-card');
+
+            fromCards.forEach(fromCard => {
+                toCards.forEach(toCard => {
+                    const fromRect = localBox(fromCard);
+                    const toRect = localBox(toCard);
+
+                    const x1 = fromRect.left + fromRect.width / 2;
+                    const y1 = fromRect.bottom + 2;
+                    const x2 = toRect.left + toRect.width / 2;
+                    const y2 = toRect.top - 2;
+                    const midY = (y1 + y2) / 2;
+                    const d = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+
+                    const glow = document.createElementNS(ns, 'path');
+                    glow.setAttribute('d', d);
+                    glow.setAttribute('class', 'tree-arrow-glow');
+                    svg.appendChild(glow);
+
+                    const path = document.createElementNS(ns, 'path');
+                    path.setAttribute('d', d);
+                    path.setAttribute('class', 'tree-arrow');
+                    path.setAttribute('marker-end', 'url(#arrowMarker)');
+                    svg.appendChild(path);
+
+                    const circle = document.createElementNS(ns, 'circle');
+                    circle.setAttribute('r', '4');
+                    circle.setAttribute('class', 'tree-particle');
+                    const anim = document.createElementNS(ns, 'animateMotion');
+                    anim.setAttribute('dur', `${2.2 + Math.random() * 1.3}s`);
+                    anim.setAttribute('repeatCount', 'indefinite');
+                    anim.setAttribute('path', d);
+                    circle.appendChild(anim);
+                    svg.appendChild(circle);
+                });
+            });
+        }
+    }
+
+    (function initTreeCamera() {
+        if (!treeViewport || !treeWorld) return;
+
+        const btnIn = document.getElementById('treeZoomIn');
+        const btnOut = document.getElementById('treeZoomOut');
+        const btnFit = document.getElementById('treeZoomFit');
+        if (btnIn) btnIn.addEventListener('click', () => treeCam.zoomBy(1.18));
+        if (btnOut) btnOut.addEventListener('click', () => treeCam.zoomBy(1 / 1.18));
+        if (btnFit) btnFit.addEventListener('click', () => { treeCam.fit(); drawArrows(); });
+
+        let pointers = new Map();
+        let pinchStartDist = 0;
+        let pinchStartScale = 1;
+        let panMoved = false;
+        let suppressClick = false;
+
+        function dist(a, b) {
+            const dx = a.x - b.x, dy = a.y - b.y;
+            return Math.hypot(dx, dy);
+        }
+
+        treeViewport.addEventListener('pointerdown', (e) => {
+            if (!treeCam.mobile()) return;
+            if (e.target.closest('a, button, input, textarea, select, label')) return;
+            treeViewport.setPointerCapture(e.pointerId);
+            pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            panMoved = false;
+            treeViewport.classList.add('is-panning');
+            if (pointers.size === 2) {
+                const pts = [...pointers.values()];
+                pinchStartDist = dist(pts[0], pts[1]) || 1;
+                pinchStartScale = treeCam.scale;
+            }
+        });
+
+        treeViewport.addEventListener('pointermove', (e) => {
+            if (!pointers.has(e.pointerId)) return;
+            const prev = pointers.get(e.pointerId);
+            pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            if (pointers.size === 2) {
+                const pts = [...pointers.values()];
+                const d = dist(pts[0], pts[1]) || 1;
+                const midX = (pts[0].x + pts[1].x) / 2;
+                const midY = (pts[0].y + pts[1].y) / 2;
+                treeCam.setScale(pinchStartScale * (d / pinchStartDist), midX, midY);
+                panMoved = true;
+                return;
+            }
+
+            if (pointers.size === 1) {
+                const dx = e.clientX - prev.x;
+                const dy = e.clientY - prev.y;
+                if (Math.abs(dx) + Math.abs(dy) > 2) panMoved = true;
+                treeCam.x += dx;
+                treeCam.y += dy;
+                treeCam.apply();
+            }
+        });
+
+        function endPointer(e) {
+            if (!pointers.has(e.pointerId)) return;
+            pointers.delete(e.pointerId);
+            if (pointers.size < 2) {
+                pinchStartDist = 0;
+            }
+            if (pointers.size === 0) {
+                treeViewport.classList.remove('is-panning');
+                if (panMoved) {
+                    suppressClick = true;
+                    setTimeout(() => { suppressClick = false; }, 280);
+                    drawArrows();
+                }
+            }
+        }
+        treeViewport.addEventListener('pointerup', endPointer);
+        treeViewport.addEventListener('pointercancel', endPointer);
+
+        // Block accidental navigation after a drag
+        treeViewport.addEventListener('click', (e) => {
+            if (!suppressClick) return;
+            const link = e.target.closest('a');
+            if (link) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        }, true);
+
+        // Pinch via wheel (trackpad) / ctrl+wheel
+        treeViewport.addEventListener('wheel', (e) => {
+            if (!treeCam.mobile()) return;
+            if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                const factor = e.deltaY > 0 ? 1 / 1.08 : 1.08;
+                treeCam.setScale(treeCam.scale * factor, e.clientX, e.clientY);
+            } else {
+                e.preventDefault();
+                treeCam.x -= e.deltaX;
+                treeCam.y -= e.deltaY;
+                treeCam.apply();
+            }
+        }, { passive: false });
+
+        // Native gesture events (Safari)
+        treeViewport.addEventListener('gesturestart', (e) => { e.preventDefault(); pinchStartScale = treeCam.scale; }, { passive: false });
+        treeViewport.addEventListener('gesturechange', (e) => {
+            e.preventDefault();
+            treeCam.setScale(pinchStartScale * (e.scale || 1), e.clientX, e.clientY);
+        }, { passive: false });
+
+        function bootCam() {
+            treeCam.fit();
+            drawArrows();
+        }
+        window.addEventListener('load', () => {
+            setTimeout(bootCam, 80);
+            setTimeout(bootCam, 400);
+            setTimeout(drawArrows, 1000);
+        });
+        window.addEventListener('resize', () => {
+            if (treeCam.mobile()) treeCam.fit();
+            else { treeCam.scale = 1; treeCam.x = 0; treeCam.y = 0; treeCam.apply(); }
+            drawArrows();
+        });
+
+        if (typeof ResizeObserver !== 'undefined' && treeWrapper) {
+            new ResizeObserver(() => {
+                drawArrows();
+            }).observe(treeWrapper);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const themeBtn = document.getElementById('themeToggle');
+            if (themeBtn) themeBtn.addEventListener('click', () => setTimeout(drawArrows, 50));
+            setTimeout(bootCam, 60);
+        });
+    })();
+
+    async function toggleFriend(targetUser) {
+        const btn = document.getElementById('friendBtn');
+        if (!btn) return;
+        const currentStatus = btn.dataset.status || 'none';
+
+        if (currentStatus === 'accepted') {
+            if (!confirm(`Удалить ${targetUser} из друзей?`)) return;
+            await fetch(`${BASE_PATH}/api/friends/remove`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: VIEWING_USER, friend_id: targetUser }),
+            });
+            location.reload();
+            return;
+        }
+        if (currentStatus === 'pending') return;
+
+        const resp = await fetch(`${BASE_PATH}/api/friends/request`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: VIEWING_USER, friend_id: targetUser }),
+        });
+        const data = await resp.json();
+        if (data.ok) {
+            btn.innerHTML = '<i data-lucide="clock" class="w-3 h-3"></i> Запрос отправлен';
+            btn.dataset.status = 'pending';
+            btn.disabled = true;
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        } else {
+            alert(data.error || 'Ошибка');
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const btn = document.getElementById('friendBtn');
+        if (btn) {
+            {% if fr_status == 'accepted' %}
+            btn.dataset.status = 'accepted';
+            {% elif fr_status == 'pending' %}
+            btn.dataset.status = 'pending';
+            {% else %}
+            btn.dataset.status = 'none';
+            {% endif %}
+        }
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+    });
+</script>
+
+<script>
+    // ── Tab switching for Nodes / Wiki / Files ──
+    function switchExpTab(tab) {
+        document.querySelectorAll('.exp-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.exp-tab-content').forEach(c => c.classList.remove('active'));
+        const btn = document.querySelector(`.exp-tab[data-tab="${tab}"]`);
+        const content = document.getElementById(`expTab${tab.charAt(0).toUpperCase() + tab.slice(1)}`);
+        if (btn) btn.classList.add('active');
+        if (content) {
+            content.classList.add('active');
+            if (tab === 'files') loadFiles();
+            if (tab === 'wiki') loadWikiPages();
+        }
+        if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 50);
+    }
+
+    // ── File exchange ──
+    const EXP_ID = '{{ exp.id }}';
+    const USER = '{{ viewing_user or user }}';
+
+    async function loadFiles() {
+        const container = document.getElementById('fileListContainer');
+        container.innerHTML = '<div class="text-center py-12" style="color: var(--text-muted);"><i data-lucide="loader" class="w-8 h-8 mx-auto mb-3 animate-spin"></i><p>Загрузка файлов...</p></div>';
+        if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 50);
+        try {
+            const resp = await fetch(`${BASE_PATH}/api/experiment/${EXP_ID}/files`);
+            const files = await resp.json();
+            if (!files.length) {
+                container.innerHTML = `
+                    <div class="text-center py-12" style="color: var(--text-muted);">
+                        <i data-lucide="folder-open" class="w-10 h-10 mx-auto mb-3 opacity-40"></i>
+                        <p>Файлов пока нет. Загрузите первый файл.</p>
+                    </div>`;
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+                return;
+            }
+            let html = '<div class="space-y-2">';
+            for (const f of files) {
+                const size = f.file_size > 1048576
+                    ? (f.file_size / 1048576).toFixed(1) + ' MB'
+                    : f.file_size > 1024
+                    ? (f.file_size / 1024).toFixed(1) + ' KB'
+                    : f.file_size + ' B';
+                const icon = f.mime_type?.startsWith('image/') ? 'image' :
+                    f.mime_type?.includes('pdf') ? 'file-text' :
+                    f.mime_type?.includes('zip') || f.mime_type?.includes('rar') ? 'archive' : 'file';
+                html += `
+                    <div class="file-item liquid-glass rounded-xl p-4 flex items-center gap-4" style="border-color: var(--glass-border);">
+                        <div class="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0" style="background: color-mix(in srgb, var(--primary) 10%, transparent);">
+                            <i data-lucide="${icon}" class="w-5 h-5" style="color: var(--primary);"></i>
+                        </div>
+                        <div class="flex-grow min-w-0">
+                            <div class="text-sm font-medium truncate">${f.original_name}</div>
+                            <div class="text-xs mt-0.5" style="color: var(--text-muted);">
+                                ${size} · ${f.uploaded_by} · ${(f.created_at || '').slice(0, 10)}
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 file-actions flex-shrink-0">
+                            <a href="${BASE_PATH}/api/experiment/${EXP_ID}/files/${f.id}/download"
+                               class="p-2 rounded-lg transition-colors" style="color: var(--text-muted);"
+                               title="Скачать" target="_blank">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                            </a>
+                            <button onclick="deleteFile('${f.id}')"
+                                    class="p-2 rounded-lg transition-colors" style="color: var(--text-muted);"
+                                    title="Удалить">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>`;
+            }
+            html += '</div>';
+            container.innerHTML = html;
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        } catch(e) {
+            container.innerHTML = '<div class="text-center py-12" style="color: #ef4444;"><p>Ошибка загрузки файлов</p></div>';
+        }
+    }
+
+    async function uploadFile(input) {
+        const file = input.files[0];
+        if (!file) return;
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+            const resp = await fetch(`${BASE_PATH}/api/experiment/${EXP_ID}/files/upload`, {
+                method: 'POST',
+                body: formData,
+            });
+            const data = await resp.json();
+            if (data.ok) {
+                loadFiles();
+            } else {
+                alert('Ошибка загрузки: ' + (data.error || 'неизвестная'));
+            }
+        } catch(e) {
+            alert('Ошибка сети при загрузке файла');
+        }
+        input.value = '';
+    }
+
+    async function deleteFile(fileId) {
+        if (!confirm('Удалить этот файл?')) return;
+        try {
+            const resp = await fetch(`${BASE_PATH}/api/experiment/${EXP_ID}/files/delete`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({file_id: fileId, exp_id: EXP_ID}),
+            });
+            const data = await resp.json();
+            if (data.ok) loadFiles();
+        } catch(e) { alert('Ошибка'); }
+    }
+
+    // ── Wiki inline ──
+    let wikiPageData = [];
+    let wikiEditIsNew = true;
+
+    async function loadWikiPages() {
+        const container = document.getElementById('wikiContainer');
+        container.innerHTML = '<div class="text-center py-12" style="color: var(--text-muted);"><i data-lucide="loader" class="w-8 h-8 mx-auto mb-3 animate-spin"></i><p>Загрузка Wiki...</p></div>';
+        if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 50);
+        try {
+            const resp = await fetch(`${BASE_PATH}/api/experiment/${EXP_ID}/wiki/pages`);
+            const data = await resp.json();
+            wikiPageData = data.pages || [];
+            if (!wikiPageData.length) {
+                container.innerHTML = `
+                    <div class="text-center py-12" style="color: var(--text-muted);">
+                        <i data-lucide="book-open" class="w-10 h-10 mx-auto mb-3 opacity-40"></i>
+                        <p>Wiki пуста. Создайте первую страницу.</p>
+                    </div>`;
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+                return;
+            }
+            let html = '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">';
+            for (const p of wikiPageData) {
+                const preview = (p.content || '').replace(/[#*`\[\]()>_-]/g, '').trim().slice(0, 120);
+                html += `
+                    <div class="wiki-page-item liquid-glass rounded-xl p-4 cursor-pointer" style="border-color: var(--glass-border);" onclick="viewWikiPage('${p.id}')">
+                        <div class="flex items-start justify-between gap-2">
+                            <h4 class="text-base font-heading font-semibold">${p.title}</h4>
+                            <i data-lucide="chevron-right" class="w-4 h-4 flex-shrink-0 mt-0.5" style="color: var(--text-muted);"></i>
+                        </div>
+                        ${preview ? `<p class="text-sm mt-1 line-clamp-2" style="color: var(--text-muted);">${preview}${preview.length >= 120 ? '...' : ''}</p>` : ''}
+                        <div class="mt-2 text-[10px] uppercase tracking-wider" style="color: var(--text-muted); opacity: 0.5;">
+                            ${(p.updated_at || p.created_at || '').slice(0, 10)}${p.created_by ? ' · ' + p.created_by : ''}
+                        </div>
+                    </div>`;
+            }
+            html += '</div>';
+            container.innerHTML = html;
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        } catch(e) {
+            container.innerHTML = '<div class="text-center py-12" style="color: #ef4444;"><p>Ошибка загрузки Wiki</p></div>';
+        }
+    }
+
+    function viewWikiPage(pageId) {
+        const page = wikiPageData.find(p => p.id === pageId);
+        if (!page) return;
+        const content = (page.content || '').replace(/\n/g, '<br>');
+        document.getElementById('wikiViewContent').innerHTML = `
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <h2 class="text-2xl font-heading font-bold">${page.title}</h2>
+                <div class="flex gap-2 flex-shrink-0">
+                    <button onclick="editWikiPage('${page.id}')" class="p-2 rounded-lg transition-colors" style="color: var(--text-muted);" title="Редактировать">
+                        <i data-lucide="edit" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="deleteWikiPage('${page.id}')" class="p-2 rounded-lg transition-colors" style="color: #ef4444;" title="Удалить">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="text-xs mb-4" style="color: var(--text-muted);">
+                Создана: ${(page.created_at || '-').slice(0, 10)}${page.created_by ? ' · ' + page.created_by : ''}
+                · Обновлена: ${(page.updated_at || '-').slice(0, 10)}
+            </div>
+            <div class="wiki-content leading-relaxed" style="line-height: 1.7;">${content}</div>
+        `;
+        document.getElementById('wikiViewModal').classList.add('active');
+        setTimeout(() => {
+            document.getElementById('wikiViewModal').querySelector('.liquid-glass-strong').style.transform = 'scale(1)';
+        }, 10);
+        if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 50);
+    }
+
+    function openWikiNewPage() {
+        wikiEditIsNew = true;
+        document.getElementById('wikiEditPageId').value = '';
+        document.getElementById('wikiEditTitle').innerText = 'Новая страница Wiki';
+        document.getElementById('wikiPageTitle').value = '';
+        document.getElementById('wikiPageContent').value = '';
+        document.getElementById('wikiEditModal').classList.add('active');
+        setTimeout(() => {
+            document.getElementById('wikiEditModal').querySelector('.liquid-glass-strong').style.transform = 'scale(1)';
+        }, 10);
+    }
+
+    function editWikiPage(pageId) {
+        const page = wikiPageData.find(p => p.id === pageId);
+        if (!page) return;
+        wikiEditIsNew = false;
+        document.getElementById('wikiEditPageId').value = page.id;
+        document.getElementById('wikiEditTitle').innerText = 'Редактировать страницу';
+        document.getElementById('wikiPageTitle').value = page.title;
+        document.getElementById('wikiPageContent').value = page.content || '';
+        closeWikiModal();
+        document.getElementById('wikiEditModal').classList.add('active');
+        setTimeout(() => {
+            document.getElementById('wikiEditModal').querySelector('.liquid-glass-strong').style.transform = 'scale(1)';
+        }, 10);
+    }
+
+    async function saveWikiPage() {
+        const pageId = document.getElementById('wikiEditPageId').value || null;
+        const title = document.getElementById('wikiPageTitle').value.trim();
+        const content = document.getElementById('wikiPageContent').value;
+        if (!title) { alert('Введите название страницы'); return; }
+        try {
+            const resp = await fetch(`${BASE_PATH}/api/wiki/save`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({exp_id: EXP_ID, page_id: pageId, title, content, username: USER}),
+            });
+            const data = await resp.json();
+            if (data.ok) {
+                closeWikiEditModal();
+                loadWikiPages();
+            } else {
+                alert('Ошибка: ' + (data.error || 'неизвестная'));
+            }
+        } catch(e) { alert('Ошибка сети'); }
+    }
+
+    async function deleteWikiPage(pageId) {
+        const page = wikiPageData.find(p => p.id === pageId);
+        if (!page || !confirm('Удалить страницу «' + page.title + '»?')) return;
+        try {
+            const resp = await fetch(`${BASE_PATH}/api/wiki/delete`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({page_id: pageId, exp_id: EXP_ID}),
+            });
+            const data = await resp.json();
+            if (data.ok) {
+                closeWikiModal();
+                loadWikiPages();
+            }
+        } catch(e) { alert('Ошибка'); }
+    }
+
+    function closeWikiModal() {
+        const m = document.getElementById('wikiViewModal');
+        const inner = m.querySelector('.liquid-glass-strong');
+        if (inner) inner.style.transform = 'scale(0.95)';
+        setTimeout(() => m.classList.remove('active'), 200);
+    }
+
+    function closeWikiEditModal() {
+        const m = document.getElementById('wikiEditModal');
+        const inner = m.querySelector('.liquid-glass-strong');
+        if (inner) inner.style.transform = 'scale(0.95)';
+        setTimeout(() => m.classList.remove('active'), 200);
+    }
+
+    document.getElementById('wikiViewModal')?.addEventListener('click', function(e) {
+        if (e.target === this) closeWikiModal();
+    });
+    document.getElementById('wikiEditModal')?.addEventListener('click', function(e) {
+        if (e.target === this) closeWikiEditModal();
+    });
+
+</script>
+{% endblock %}

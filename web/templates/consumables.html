@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}Расходники{% endblock %}
+{% block nav_subtitle %}Расходники{% endblock %}
+
+{% block extra_head %}
+<style>
+    .modal {
+        display: none;
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: var(--modal-overlay);
+        z-index: 100;
+        justify-content: center;
+        align-items: center;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+    .modal.active { display: flex; opacity: 1; }
+    .modal-content {
+        transform: scale(0.95);
+        transition: transform 0.3s ease;
+        width: 100%; max-width: 600px;
+    }
+    .modal.active .modal-content { transform: scale(1); }
+    table th { color: var(--text-muted); }
+    table td { color: var(--text-secondary); }
+    table tr { border-color: var(--table-border-light); }
+    table tr:hover { background: var(--table-hover); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-12 gap-6">
+    <div>
+        <h1 class="text-4xl md:text-5xl font-heading tracking-tight mb-2">Расходники</h1>
+        <p class="text-sm" style="color: var(--text-muted);">{{ low_consumables }} на низком остатке</p>
+    </div>
+    <button onclick="openConsumableModal()" class="font-bold py-3 px-6 rounded-full transition-colors flex items-center gap-2 whitespace-nowrap" style="background: var(--primary); color: var(--primary-fg);" onmouseover="this.style.background='var(--primary-hover)'" onmouseout="this.style.background='var(--primary)'">
+        <i data-lucide="plus" class="w-5 h-5"></i>
+        Добавить расходник
+    </button>
+</div>
+
+<div class="liquid-glass rounded-2xl p-6">
+    <div class="flex flex-wrap gap-2 mb-6">
+        <button class="filter2-pill active" data-filter="Все">Все категории</button>
+        <button class="filter2-pill" data-filter="Стекло">Стекло</button>
+        <button class="filter2-pill" data-filter="СИЗ">СИЗ</button>
+        <button class="filter2-pill" data-filter="Пластик">Пластик</button>
+        <button class="filter2-pill" data-filter="Фильтры">Фильтры</button>
+    </div>
+
+    {% if consumables|length == 0 %}
+    <div class="text-center py-16">
+        <div class="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6" style="background: var(--glass-bg);">
+            <i data-lucide="package" class="w-10 h-10" style="color: var(--text-muted);"></i>
+        </div>
+        <h3 class="text-2xl font-heading mb-3">Нет расходников</h3>
+        <p class="max-w-md mx-auto mb-8" style="color: var(--text-muted);">Добавьте позиции вручную.</p>
+        <button onclick="openConsumableModal()" class="liquid-glass px-8 py-3 rounded-full transition-colors border" style="color: var(--text-main); border-color: var(--glass-border);">
+            Добавить расходник
+        </button>
+    </div>
+    {% else %}
+    <div class="overflow-x-auto">
+        <table class="min-w-[900px] w-full text-sm">
+            <thead>
+                <tr class="border-b" style="border-color: var(--table-border);">
+                    <th class="text-left py-3 pr-4 font-medium" style="color: var(--text-muted);">Название</th>
+                    <th class="text-left py-3 pr-4 font-medium" style="color: var(--text-muted);">Категория</th>
+                    <th class="text-left py-3 pr-4 font-medium" style="color: var(--text-muted);">Остаток</th>
+                    <th class="text-left py-3 pr-4 font-medium" style="color: var(--text-muted);">Мин. остаток</th>
+                    <th class="text-left py-3 pr-4 font-medium" style="color: var(--text-muted);">Местоположение</th>
+                    <th class="text-left py-3 pr-4 font-medium" style="color: var(--text-muted);">Поставщик</th>
+                    <th class="text-left py-3 pr-4 font-medium" style="color: var(--text-muted);">Комментарий</th>
+                    <th class="text-left py-3 pr-0 font-medium" style="color: var(--text-muted);"> </th>
+                </tr>
+            </thead>
+            <tbody id="consumablesTable">
+                {% for c in consumables %}
+                {% set c_amount = c.amount|float %}
+                {% set c_min = c.min_amount|float %}
+                {% set c_low = c_amount <= c_min %}
+                <tr class="border-b transition-colors" style="border-color: var(--table-border-light);" data-category="{{ c.category }}">
+                    <td class="py-3 pr-4">
+                        <div class="font-semibold" style="color: var(--text-main);">{{ c.name }}</div>
+                    </td>
+                    <td class="py-3 pr-4" style="color: var(--text-secondary);">{{ c.category }}</td>
+                    <td class="py-3 pr-4 {% if c_low %}font-semibold{% endif %}" style="{% if c_low %}color: var(--low-stock-text);{% else %}color: var(--text-secondary);{% endif %}">
+                        {{ c.amount }} {{ c.unit }}
+                        {% if c_low %}<span style="color: var(--low-stock-badge); font-size: 10px; margin-left: 2px;">⚠</span>{% endif %}
+                    </td>
+                    <td class="py-3 pr-4" style="color: var(--text-muted);">{{ c.min_amount }} {{ c.unit }}</td>
+                    <td class="py-3 pr-4" style="color: var(--text-secondary);">{{ c.location or '-' }}</td>
+                    <td class="py-3 pr-4" style="color: var(--text-secondary);">{{ c.supplier or '-' }}</td>
+                    <td class="py-3 pr-4" style="color: var(--text-muted);">{{ c.comment or '-' }}</td>
+                    <td class="py-3 pr-0 text-right whitespace-nowrap">
+                        <button type="button" class="text-xs px-2" style="color: var(--text-muted);" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='var(--text-muted)'" onclick="editConsumable('{{ c.id }}')">Изм.</button>
+                        <button type="button" class="text-xs px-2" style="color: var(--low-stock-text);" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'" onclick="deleteConsumable('{{ c.id }}')">Уд.</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Add Consumable Modal -->
+<div id="consumableModal" class="modal">
+    <div class="liquid-glass-strong modal-content rounded-[1.5rem] p-8 relative">
+        <button type="button" onclick="closeConsumableModal()" class="absolute top-4 right-4 p-2" style="color: var(--text-muted);">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+        <div class="mb-6">
+            <h2 class="text-2xl font-heading font-bold mb-2">Добавить расходник</h2>
+            <p class="text-sm" style="color: var(--text-muted);">Заполните минимум название и остаток</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <input id="c_name" class="form-input" placeholder="Название" />
+            <select id="c_category" class="form-input">
+                <option>Стекло</option>
+                <option>СИЗ</option>
+                <option>Пластик</option>
+                <option>Фильтры</option>
+            </select>
+            <input id="c_location" class="form-input" placeholder="Местоположение" />
+            <input id="c_supplier" class="form-input" placeholder="Поставщик" />
+            <input id="c_comment" class="form-input md:col-span-2" placeholder="Комментарий" />
+            <div class="grid grid-cols-3 gap-3 md:col-span-2">
+                <input id="c_amount" class="form-input" placeholder="Остаток" />
+                <input id="c_min" class="form-input" placeholder="Мин. остаток" />
+                <input id="c_unit" class="form-input" placeholder="Ед. (шт/пар)" value="шт" />
+            </div>
+        </div>
+        <div class="mt-6">
+            <button type="button" onclick="createConsumable()" class="w-full font-bold py-3 rounded-full transition-colors" style="background: var(--primary); color: var(--primary-fg);" onmouseover="this.style.background='var(--primary-hover)'" onmouseout="this.style.background='var(--primary)'">Добавить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Consumable Modal -->
+<div id="editConsumableModal" class="modal">
+    <div class="liquid-glass-strong modal-content rounded-[1.5rem] p-8 relative">
+        <button type="button" onclick="closeEditConsumableModal()" class="absolute top-4 right-4 p-2" style="color: var(--text-muted);">
+            <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+        <div class="mb-6">
+            <h2 class="text-2xl font-heading font-bold mb-2">Изменить расходник</h2>
+            <p class="text-sm" style="color: var(--text-muted);">Отредактируйте поля расходника</p>
+        </div>
+        <input type="hidden" id="ec_id" />
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <input id="ec_name" class="form-input" placeholder="Название" />
+            <select id="ec_category" class="form-input">
+                <option>Стекло</option>
+                <option>СИЗ</option>
+                <option>Пластик</option>
+                <option>Фильтры</option>
+            </select>
+            <input id="ec_location" class="form-input" placeholder="Местоположение" />
+            <input id="ec_supplier" class="form-input" placeholder="Поставщик" />
+            <input id="ec_comment" class="form-input md:col-span-2" placeholder="Комментарий" />
+            <div class="grid grid-cols-3 gap-3 md:col-span-2">
+                <input id="ec_amount" class="form-input" placeholder="Остаток" />
+                <input id="ec_min" class="form-input" placeholder="Мин. остаток" />
+                <input id="ec_unit" class="form-input" placeholder="Ед. (шт/пар)" value="шт" />
+            </div>
+        </div>
+        <div class="mt-6">
+            <button type="button" onclick="saveEditConsumable()" class="w-full font-bold py-3 rounded-full transition-colors" style="background: var(--primary); color: var(--primary-fg);" onmouseover="this.style.background='var(--primary-hover)'" onmouseout="this.style.background='var(--primary)'">Сохранить</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function setActivePill(groupSelector, btn) {
+        document.querySelectorAll(groupSelector).forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    document.querySelectorAll('.filter2-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            setActivePill('.filter2-pill', btn);
+            const filter = btn.dataset.filter;
+            document.querySelectorAll('#consumablesTable tr').forEach(row => {
+                row.style.display = (filter === 'Все' || row.dataset.category === filter) ? '' : 'none';
+            });
+        });
+    });
+
+    const consumableModal = document.getElementById('consumableModal');
+    const editConsumableModal = document.getElementById('editConsumableModal');
+
+    function openConsumableModal(){ openModalFn(consumableModal); }
+    function closeConsumableModal(){ closeModalFn(consumableModal); }
+    function openEditConsumableModal() { openModalFn(editConsumableModal); }
+    function closeEditConsumableModal() { closeModalFn(editConsumableModal); }
+
+    if (consumableModal) consumableModal.addEventListener('click', function(e){ if(e.target===this) closeConsumableModal(); });
+    if (editConsumableModal) editConsumableModal.addEventListener('click', function (e) { if (e.target === this) closeEditConsumableModal(); });
+
+    async function deleteConsumable(id){
+        if(!confirm('Удалить расходник?')) return;
+        await fetch(`{{ base_path }}/api/consumables/${id}`, { method:'DELETE' });
+        location.reload();
+    }
+
+    async function createConsumable(){
+        const payload = {
+            user: "{{ user }}",
+            name: document.getElementById('c_name').value,
+            supplier: document.getElementById('c_supplier').value,
+            category: document.getElementById('c_category').value,
+            amount: document.getElementById('c_amount').value,
+            min_amount: document.getElementById('c_min').value,
+            unit: document.getElementById('c_unit').value,
+            location: document.getElementById('c_location').value,
+            comment: document.getElementById('c_comment').value,
+        };
+        await fetch('{{ base_path }}/api/consumables', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        closeConsumableModal();
+        location.reload();
+    }
+
+    async function fetchConsumableData(id) {
+        const resp = await fetch(`{{ base_path }}/api/consumables?user={{ user }}`);
+        const data = await resp.json();
+        return data.items.find(i => i.id === id);
+    }
+
+    async function editConsumable(id) {
+        const c = await fetchConsumableData(id);
+        if (!c) return;
+        document.getElementById('ec_id').value = c.id;
+        document.getElementById('ec_name').value = c.name;
+        document.getElementById('ec_category').value = c.category;
+        document.getElementById('ec_amount').value = c.amount;
+        document.getElementById('ec_min').value = c.min_amount;
+        document.getElementById('ec_unit').value = c.unit;
+        document.getElementById('ec_location').value = c.location;
+        document.getElementById('ec_supplier').value = c.supplier;
+        document.getElementById('ec_comment').value = c.comment;
+        openEditConsumableModal();
+    }
+
+    async function saveEditConsumable() {
+        const id = document.getElementById('ec_id').value;
+        const payload = {
+            name: document.getElementById('ec_name').value,
+            supplier: document.getElementById('ec_supplier').value,
+            category: document.getElementById('ec_category').value,
+            amount: document.getElementById('ec_amount').value,
+            min_amount: document.getElementById('ec_min').value,
+            unit: document.getElementById('ec_unit').value,
+            location: document.getElementById('ec_location').value,
+            comment: document.getElementById('ec_comment').value,
+        };
+        await fetch(`{{ base_path }}/api/consumables/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        closeEditConsumableModal();
+        location.reload();
+    }
+</script>
+{% endblock %}

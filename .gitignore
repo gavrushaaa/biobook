@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.venv/
+web/__pycache__/
+web/data/
+web/node_modules/
+*.tar.gz
+
+# Runtime notebooks belong to the local database volume.
+notebooks/*
+!notebooks/1_demo.ipynb
+
+.deploy-keys/
+web/indexnow_key.txt
+web/[0-9a-f]*.txt
